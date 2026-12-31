@@ -20,3 +20,12 @@ def test_public_runner_defaults_to_native_filou_backend():
 def test_public_runner_accepts_integer_smoke_limit():
     args = build_parser().parse_args(["--checkpoint", "model.pt", "--limit", "5"])
     assert args.limit == 5.0
+
+
+def test_default_task_names_resolve_in_the_pinned_harness():
+    import pytest
+    pytest.importorskip("lm_eval")
+    from lm_eval.tasks import TaskManager
+
+    loaded = TaskManager().load(DEFAULT_TASKS)
+    assert loaded["tasks"] or loaded["groups"]
