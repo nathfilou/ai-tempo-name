@@ -72,6 +72,11 @@ class FilouLMEval(TemplateLM):
         self._eos_id = vocab.get("[EOS]")
         if self._bos_id is None or self._eos_id is None:
             raise ValueError("Tokenizer must define [BOS] and [EOS] special tokens")
+        if self.tokenizer.get_vocab_size() != self.config.vocab_size:
+            raise ValueError(
+                f"Tokenizer vocab size {self.tokenizer.get_vocab_size()} does not match "
+                f"checkpoint vocab_size {self.config.vocab_size}"
+            )
         self._tokenizer_name = (
             f"filou-tokenizer:{self.tokenizer_path.resolve()}"
         )
