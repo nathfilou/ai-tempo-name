@@ -196,6 +196,7 @@ class FilouLMEval(TemplateLM):
                     max_new_tokens=max_new_tokens,
                     temperature=0.0,
                     top_k=top_k,
+                    eos_token_id=self.eot_token_id,
                 )
             completion = self.tokenizer.decode(
                 generated[0, len(encoded):].tolist(),
