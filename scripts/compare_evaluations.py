@@ -13,6 +13,16 @@ def load_report(path):
     return report
 
 
+def validate_compatible_reports(reports):
+    if len(reports) < 2:
+        raise ValueError("at least two reports are required")
+    if len({report["benchmark_sha256"] for report in reports}) != 1:
+        raise ValueError("Reports use different benchmark files; comparison refused.")
+    settings = {json.dumps(report["generation"], sort_keys=True) for report in reports}
+    if len(settings) != 1:
+        raise ValueError("Reports use different generation settings; comparison refused.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports", nargs="+")
@@ -20,14 +30,7 @@ def main():
     if len(args.reports) < 2:
         parser.error("provide at least two evaluation reports")
     reports = [(path, load_report(path)) for path in args.reports]
-    benchmark_hashes = {report["benchmark_sha256"] for _, report in reports}
-    generation_settings = {
-        json.dumps(report["generation"], sort_keys=True) for _, report in reports
-    }
-    if len(benchmark_hashes) != 1:
-        raise ValueError("Reports use different benchmark files; comparison refused.")
-    if len(generation_settings) != 1:
-        raise ValueError("Reports use different generation settings; comparison refused.")
+    validate_compatible_reports([report for _, report in reports])
 
     print("Model | Score | Exact match | Tokens/s | Time (s)")
     print("---|---:|---:|---:|---:")
