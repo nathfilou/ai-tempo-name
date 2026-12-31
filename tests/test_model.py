@@ -1,10 +1,14 @@
+import pytest
 import torch
+
 from filouai.model import FilouLM, ModelConfig
 
 
 def small_config(**overrides):
-    values = dict(vocab_size=128, max_seq_len=24, dim=64, n_layers=2,
-                  n_heads=4, n_kv_heads=2, multiple_of=32)
+    values = dict(
+        vocab_size=128, max_seq_len=24, dim=64, n_layers=2,
+        n_heads=4, n_kv_heads=2, multiple_of=32,
+    )
     values.update(overrides)
     return ModelConfig(**values)
 
@@ -18,27 +22,64 @@ def test_model_forward_and_loss():
     assert loss is not None and torch.isfinite(loss)
 
 
-def test_cached_decoding_matches_full_forward():
+def test_cached_token_decoding_matches_full_forward():
     torch.manual_seed(7)
     model = FilouLM(small_config()).eval()
-    tokens = torch.randint(0, model.config.vocab_size, (1, 10))
+    tokens = torch.randint(0, model.config.vocab_size, (2, 10))
     with torch.inference_mode():
         full_logits, _ = model(tokens)
         first_logits, _, cache = model(tokens[:, :6], use_cache=True)
         pieces = [first_logits]
         for position in range(6, tokens.size(1)):
-            logits, _, cache = model(tokens[:, position:position + 1],
-                                     past_key_values=cache, use_cache=True)
+            logits, _, cache = model(
+                tokens[:, position:position + 1],
+                past_key_values=cache, use_cache=True,
+            )
             pieces.append(logits)
-        cached_logits = torch.cat(pieces, dim=1)
-    torch.testing.assert_close(cached_logits, full_logits, rtol=2e-4, atol=2e-5)
+        torch.testing.assert_close(
+            torch.cat(pieces, dim=1), full_logits, rtol=2e-4, atol=2e-5
+        )
 
 
-def test_model_generation_shape_and_greedy():
+@pytest.mark.parametrize("chunk_size", [2, 3, 5])
+def test_cached_multi_token_chunks_match_full_forward(chunk_size):
+    torch.manual_seed(11)
     model = FilouLM(small_config()).eval()
-    prompt = torch.randint(0, model.config.vocab_size, (1, 4))
-    result = model.generate(prompt, max_new_tokens=3, temperature=0, top_k=0)
-    assert result.shape == (1, 7)
+    tokens = torch.randint(0, model.config.vocab_size, (2, 12))
+    with torch.inference_mode():
+        expected, _ = model(tokens)
+        pieces = []
+        cache = None
+        for start in range(0, tokens.size(1), chunk_size):
+            logits, _, cache = model(
+                tokens[:, start:start + chunk_size],
+                past_key_values=cache, use_cache=True,
+            )
+            pieces.append(logits)
+        torch.testing.assert_close(
+            torch.cat(pieces, dim=1), expected, rtol=2e-4, atol=2e-5
+        )
+
+
+def test_generation_shape_greedy_and_context_sliding():
+    model = FilouLM(small_config(max_seq_len=8)).eval()
+    prompt = torch.randint(0, model.config.vocab_size, (2, 8))
+    result = model.generate(prompt, max_new_tokens=5, temperature=0, top_k=0)
+    assert result.shape == (2, 13)
+    assert torch.equal(result[:, :8], prompt)
+
+
+def test_zero_token_generation_is_identity():
+    model = FilouLM(small_config())
+    tokens = torch.randint(0, model.config.vocab_size, (1, 4))
+    assert torch.equal(model.generate(tokens, max_new_tokens=0), tokens)
+
+
+def test_generation_restores_training_mode():
+    model = FilouLM(small_config()).train()
+    tokens = torch.randint(0, model.config.vocab_size, (1, 4))
+    model.generate(tokens, max_new_tokens=1, temperature=0)
+    assert model.training
 
 
 def test_tied_embeddings_share_one_parameter():
@@ -46,10 +87,32 @@ def test_tied_embeddings_share_one_parameter():
     assert model.lm_head.weight is model.tok_embeddings.weight
 
 
-def test_invalid_odd_head_dimension_is_rejected():
-    try:
-        small_config(dim=60, n_heads=4)
-    except ValueError as exc:
-        assert "even" in str(exc)
-    else:
-        raise AssertionError("Expected invalid RoPE head dimension to fail")
+def test_untied_embeddings_are_independent():
+    model = FilouLM(small_config(tie_embeddings=False))
+    assert model.lm_head.weight is not model.tok_embeddings.weight
+
+
+@pytest.mark.parametrize("overrides", [
+    {"dim": 60, "n_heads": 4},
+    {"n_heads": 4, "n_kv_heads": 3},
+    {"dropout": 1.0},
+    {"rope_theta": 0.0},
+    {"norm_eps": 0.0},
+])
+def test_invalid_config_is_rejected(overrides):
+    with pytest.raises(ValueError):
+        small_config(**overrides)
+
+
+def test_forward_rejects_bad_target_shape():
+    model = FilouLM(small_config())
+    tokens = torch.randint(0, model.config.vocab_size, (2, 8))
+    with pytest.raises(ValueError, match="targets"):
+        model(tokens, torch.zeros((2, 7), dtype=torch.long))
+
+
+def test_forward_rejects_sequence_over_context():
+    model = FilouLM(small_config(max_seq_len=8))
+    tokens = torch.randint(0, model.config.vocab_size, (1, 9))
+    with pytest.raises(ValueError, match="max_seq_len"):
+        model(tokens)
