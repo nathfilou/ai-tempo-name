@@ -151,3 +151,30 @@ def test_gqa_backend_fallback_repeats_kv_heads(monkeypatch):
     output = attention(x, cos, sin)
     assert output.shape == x.shape
     assert calls == {"native": 1, "fallback": 1}
+
+
+def test_generation_stops_when_eos_token_is_emitted(monkeypatch):
+    cfg = small_config()
+    model = FilouLM(cfg)
+    eos_id = 2
+
+    def fake_forward(input_ids, targets=None, past_key_values=None, use_cache=False):
+        logits = torch.zeros(
+            input_ids.size(0), input_ids.size(1), cfg.vocab_size,
+            device=input_ids.device,
+        )
+        logits[..., eos_id] = 10.0
+        cache = tuple(
+            (torch.zeros(1, cfg.n_kv_heads, input_ids.size(1), cfg.dim // cfg.n_heads),
+             torch.zeros(1, cfg.n_kv_heads, input_ids.size(1), cfg.dim // cfg.n_heads))
+            for _ in range(cfg.n_layers)
+        )
+        return logits, None, cache
+
+    monkeypatch.setattr(model, "forward", fake_forward)
+    prompt = torch.tensor([[1, 4, 5]])
+    generated = model.generate(
+        prompt, max_new_tokens=10, temperature=0, eos_token_id=eos_id
+    )
+    assert generated.shape[1] == prompt.shape[1] + 1
+    assert generated[0, -1].item() == eos_id
