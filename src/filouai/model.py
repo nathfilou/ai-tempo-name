@@ -248,7 +248,7 @@ class FilouLM(nn.Module):
         return logits, loss
 
     @torch.no_grad()
-    def generate(self, input_ids, max_new_tokens=100, temperature=0.8, top_k=50):
+    def generate(self, input_ids, max_new_tokens=100, temperature=0.8, top_k=50, eos_token_id=None):
         if max_new_tokens < 0:
             raise ValueError("max_new_tokens must be non-negative")
         if not math.isfinite(temperature) or temperature < 0:
@@ -280,6 +280,8 @@ class FilouLM(nn.Module):
                         )
                     next_id = torch.multinomial(F.softmax(next_logits, dim=-1), num_samples=1)
                 output_ids = torch.cat((output_ids, next_id), dim=1)
+                if eos_token_id is not None and bool((next_id == eos_token_id).all()):
+                    break
                 context_ids = torch.cat((context_ids, next_id), dim=1)
                 if step + 1 < max_new_tokens:
                     if context_ids.size(1) > self.config.max_seq_len:
