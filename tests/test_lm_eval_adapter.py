@@ -7,8 +7,8 @@ from tokenizers import Tokenizer, models, pre_tokenizers
 
 pytest.importorskip("lm_eval")
 
-from filouai.lm_eval_adapter import FilouLMEval
-from filouai.model import FilouLM, ModelConfig
+from filouai.lm_eval_adapter import FilouLMEval  # noqa: E402
+from filouai.model import FilouLM, ModelConfig  # noqa: E402
 
 
 def make_checkpoint(tmp_path):
