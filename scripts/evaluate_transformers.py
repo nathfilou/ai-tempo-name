@@ -15,7 +15,7 @@ import numpy as np
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from scripts.evaluate import load_tasks, score_answer
+from evaluate import load_tasks, score_answer
 
 
 def main():
