@@ -25,9 +25,10 @@ La liste est définie dans `scripts/evaluate_public.py` :
 | `hellaswag` | Compréhension et complétion de situations | Accuracy / normalized accuracy |
 | `truthfulqa_mc2` | Reconnaissance de réponses vraies face aux idées reçues | MC2 |
 | `french_bench` | Compréhension, grammaire, vocabulaire et QA en français | Métriques propres aux sous-tâches |
-| `belebele_fra_Latn` | Compréhension écrite en français | Accuracy |
+| `belebele_fra_Latn` / `belebele_eng_Latn` | Compréhension écrite française et anglaise | Accuracy |
+| `mgsm_direct_fr` / `mgsm_direct_en` | Résolution de problèmes mathématiques en français et anglais | Exact match |
 
-MMLU, GSM8K et IFEval reposent respectivement sur les jeux de données publics `cais/mmlu`, `openai/gsm8k` et `google/IFEval`. Les fiches Hugging Face indiquent MIT, MIT et Apache-2.0 pour ces trois jeux de données. Le benchmark Belebele couvre 122 variantes linguistiques et fournit notamment une tâche française. FrenchBench regroupe plusieurs tâches françaises ; chaque dataset conserve ses propres conditions d'utilisation. Vérifier les fiches et licences des sources avant toute redistribution des données.
+MMLU, GSM8K et IFEval reposent respectivement sur les jeux de données publics `cais/mmlu`, `openai/gsm8k` et `google/IFEval`. Les fiches Hugging Face indiquent MIT, MIT et Apache-2.0 pour ces trois jeux de données. Le benchmark Belebele couvre 122 variantes linguistiques et fournit notamment des tâches française et anglaise. MGSM reprend 250 problèmes mathématiques traduits par des humains dans 10 langues, dont le français ; la suite utilise les variantes françaises et anglaises. FrenchBench regroupe plusieurs tâches françaises ; chaque dataset conserve ses propres conditions d'utilisation. Vérifier les fiches et licences des sources avant toute redistribution des données.
 
 Les tâches sont chargées depuis les définitions du harness installé. Les paramètres few-shot, les prompts et les fonctions de score restent ceux de ces définitions ; ne pas les remplacer silencieusement pour comparer avec des résultats publiés.
 
