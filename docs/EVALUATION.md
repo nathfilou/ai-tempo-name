@@ -68,3 +68,15 @@ Un résultat publiable doit indiquer :
 8. limites et éventuelle contamination des données.
 
 Aucun résultat n'est actuellement revendiqué : le modèle n'a pas encore été entraîné ni évalué.
+
+## Comparer avec un modèle Hugging Face
+
+Installe les dépendances facultatives puis exécute le même jeu de tâches :
+
+```bash
+pip install -e ".[eval]"
+python scripts/evaluate_transformers.py --model ID_DU_MODELE --tasks benchmarks/tasks.sample.jsonl --out runs/baseline.json
+python scripts/compare_evaluations.py runs/evaluation.json runs/baseline.json
+```
+
+Le comparateur refuse les rapports dont le hash du jeu de tâches ou les paramètres de génération diffèrent. Les différences de tokenizers et de contextes restent à documenter : un même budget de tokens n'est pas nécessairement un budget de texte identique. Pour un résultat de classement sérieux, utiliser aussi des benchmarks publics et publier le protocole complet.
