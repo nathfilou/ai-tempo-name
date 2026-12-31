@@ -7,7 +7,8 @@ The roadmap is evidence-driven. A phase is not complete because code exists; it 
 - [x] Create repository and document project principles.
 - [x] Establish a clean Python package, test, and configuration layout.
 - [x] Add a JSONL evaluation harness, diagnostic task set, Hugging Face baseline runner, and fair-report comparator.
-- [ ] Integrate pinned public benchmark datasets and official scoring protocols.
+- [x] Integrate EleutherAI public benchmark harness, native FilouLM adapter and French benchmark tasks.
+- [ ] Pin dataset revisions and archive benchmark task definitions for fully immutable reproduction.
 - [ ] Record the available local and Colab hardware precisely.
 - [ ] Select an experiment-tracking and artifact-storage convention.
 - [ ] Create a model / dataset license register.
