@@ -3,12 +3,12 @@
 RoPE, GQA, RMSNorm, SwiGLU, SDPA and incremental KV-cache decoding.
 This is an experimental architecture; no pretrained weights are included.
 """
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
 import torch
-from torch import nn
 import torch.nn.functional as F
+from torch import nn
 from torch.utils.checkpoint import checkpoint
 
 
