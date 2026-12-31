@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import platform
+from importlib.metadata import version
 from pathlib import Path
 
 import torch
@@ -19,6 +20,8 @@ DEFAULT_TASKS = [
     "arc_challenge",
     "hellaswag",
     "truthfulqa_mc2",
+    "french_bench",
+    "belebele_fra_Latn",
 ]
 
 
@@ -124,7 +127,7 @@ def main():
 
     report = {
         "benchmark_suite": "EleutherAI/lm-evaluation-harness",
-        "lm_eval_version": __import__("importlib.metadata", fromlist=["version"]).version("lm_eval"),
+        "lm_eval_version": version("lm_eval"),
         "python_version": platform.python_version(),
         "pytorch_version": torch.__version__,
         "cuda_version": torch.version.cuda,
