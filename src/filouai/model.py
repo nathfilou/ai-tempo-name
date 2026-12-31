@@ -263,8 +263,9 @@ class FilouLM(nn.Module):
         was_training = self.training
         self.eval()
         try:
-            input_ids = input_ids[:, -self.config.max_seq_len:]
-            logits, _, cache = self(input_ids, use_cache=True)
+            output_ids = input_ids
+            context_ids = input_ids[:, -self.config.max_seq_len:]
+            logits, _, cache = self(context_ids, use_cache=True)
             for step in range(max_new_tokens):
                 next_logits = logits[:, -1, :]
                 if temperature == 0:
@@ -278,16 +279,17 @@ class FilouLM(nn.Module):
                             next_logits < threshold, -float("inf")
                         )
                     next_id = torch.multinomial(F.softmax(next_logits, dim=-1), num_samples=1)
-                input_ids = torch.cat((input_ids, next_id), dim=1)
+                output_ids = torch.cat((output_ids, next_id), dim=1)
+                context_ids = torch.cat((context_ids, next_id), dim=1)
                 if step + 1 < max_new_tokens:
-                    if input_ids.size(1) > self.config.max_seq_len:
-                        input_ids = input_ids[:, -self.config.max_seq_len:]
-                        logits, _, cache = self(input_ids, use_cache=True)
+                    if context_ids.size(1) > self.config.max_seq_len:
+                        context_ids = context_ids[:, -self.config.max_seq_len:]
+                        logits, _, cache = self(context_ids, use_cache=True)
                     else:
                         logits, _, cache = self(
                             next_id, past_key_values=cache, use_cache=True
                         )
-            return input_ids
+            return output_ids
         finally:
             if was_training:
                 self.train()
