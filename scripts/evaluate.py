@@ -3,12 +3,11 @@
 This is a lightweight project benchmark, not an official leaderboard score.
 """
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import json
 import math
 from pathlib import Path
 import random
-import re
 import time
 import unicodedata
 
@@ -32,8 +31,7 @@ def token_f1(prediction, reference):
     expected = normalize(reference).split()
     if not predicted or not expected:
         return float(predicted == expected)
-    common = sum((__import__("collections").Counter(predicted)
-                  & __import__("collections").Counter(expected)).values())
+    common = sum((Counter(predicted) & Counter(expected)).values())
     if not common:
         return 0.0
     precision = common / len(predicted)
