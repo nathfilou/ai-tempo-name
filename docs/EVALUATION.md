@@ -53,7 +53,7 @@ Pour se situer face aux modèles existants, ne compare pas le score de cette sui
 - **HELM** : cadre d'évaluation plus large et documenté.
 - **MTEB** n'est pas directement adapté à un modèle génératif brut sans tâche/adapter d'embeddings.
 
-Une intégration avec EleutherAI lm-evaluation-harness ou un autre harness public devra être faite via un adaptateur explicite pour FilouLM. Les prompts, few-shot examples, versions des jeux de données, licences, métriques, limites de génération et seeds devront être enregistrés. Pour HumanEval/MBPP, ne jamais exécuter le code généré sans sandbox restrictive.
+Le harness EleutherAI est désormais relié à FilouLM via `FilouLMEval`. Les prompts, few-shot examples et métriques proviennent des configurations amont. Pour HumanEval/MBPP, ne jamais exécuter le code généré sans sandbox restrictive.
 
 ## Règles de publication
 
