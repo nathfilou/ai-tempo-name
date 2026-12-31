@@ -1,5 +1,6 @@
 """Memory-aware next-token training loop with mixed precision and resumable checkpoints."""
 import argparse
+import inspect
 import math
 import random
 import time
@@ -20,6 +21,24 @@ def main():
     args = parser.parse_args()
     cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
     tc, mc, dc = cfg["training"], cfg["model"], cfg["data"]
+
+    batch_size = int(tc["batch_size"])
+    accumulation = int(tc.get("gradient_accumulation_steps", 1))
+    max_steps = int(tc["max_steps"])
+    warmup_steps = int(tc.get("warmup_steps", 0))
+    eval_batches = int(tc.get("eval_batches", 10))
+    log_interval = int(tc.get("log_interval", 20))
+    eval_interval = int(tc.get("eval_interval", 100))
+    save_interval = int(tc.get("save_interval", 500))
+    max_lr = float(tc["learning_rate"])
+    min_lr = float(tc["min_learning_rate"])
+    precision = str(tc.get("precision", "bf16")).lower()
+    if min(batch_size, accumulation, max_steps, eval_batches, log_interval) <= 0:
+        raise ValueError("batch_size, accumulation, max_steps, eval_batches and log_interval must be positive")
+    if warmup_steps < 0 or max_lr <= 0 or min_lr < 0 or min_lr > max_lr:
+        raise ValueError("invalid warmup or learning-rate configuration")
+    if precision not in {"fp32", "bf16", "fp16"}:
+        raise ValueError("precision must be one of: fp32, bf16, fp16")
 
     seed = int(tc.get("seed", 42))
     random.seed(seed)
@@ -49,7 +68,7 @@ def main():
         raise ValueError("Both splits need more than max_seq_len + 1 tokens.")
 
     def batch(source):
-        starts = torch.randint(0, len(source) - seq - 1, (int(tc["batch_size"]),))
+        starts = torch.randint(0, len(source) - seq, (batch_size,))
         x = torch.stack([
             torch.from_numpy(np.array(source[int(s):int(s) + seq], dtype=np.int64))
             for s in starts
@@ -70,12 +89,11 @@ def main():
         {"params": decay, "weight_decay": float(tc.get("weight_decay", 0.1))},
         {"params": no_decay, "weight_decay": 0.0},
     ]
-    fused = device.type == "cuda" and "fused" in torch.optim.AdamW.__init__.__code__.co_varnames
+    fused = device.type == "cuda" and "fused" in inspect.signature(torch.optim.AdamW).parameters
     optimizer = torch.optim.AdamW(
         groups, lr=float(tc["learning_rate"]), betas=(0.9, 0.95), fused=fused
     )
 
-    precision = tc.get("precision", "bf16").lower()
     use_bf16 = device.type == "cuda" and precision == "bf16" and torch.cuda.is_bf16_supported()
     use_fp16 = device.type == "cuda" and precision == "fp16"
     scaler = torch.amp.GradScaler("cuda", enabled=use_fp16)
@@ -89,6 +107,8 @@ def main():
         state = torch.load(args.resume, map_location=device, weights_only=False)
         model.load_state_dict(state["model"])
         optimizer.load_state_dict(state["optimizer"])
+        if state.get("config") != mc:
+            raise ValueError("Checkpoint model config does not match the selected training config")
         if "scaler" in state:
             scaler.load_state_dict(state["scaler"])
         start_step = int(state["step"]) + 1
@@ -108,15 +128,6 @@ def main():
 
     output = Path(args.out)
     output.mkdir(parents=True, exist_ok=True)
-    accumulation = int(tc.get("gradient_accumulation_steps", 1))
-    max_steps = int(tc["max_steps"])
-    warmup_steps = int(tc.get("warmup_steps", 0))
-    eval_interval = int(tc.get("eval_interval", 100))
-    save_interval = int(tc.get("save_interval", 500))
-    log_interval = int(tc.get("log_interval", 20))
-    min_lr = float(tc["min_learning_rate"])
-    max_lr = float(tc["learning_rate"])
-    eval_batches = int(tc.get("eval_batches", 10))
 
     def save_checkpoint(path, step):
         raw_model = model._orig_mod if hasattr(model, "_orig_mod") else model
@@ -135,7 +146,6 @@ def main():
         torch.save(state, path)
 
     for step in range(start_step, max_steps):
-        progress = step / max(1, max_steps - 1)
         if warmup_steps and step < warmup_steps:
             lr = max_lr * (step + 1) / warmup_steps
         else:
@@ -190,6 +200,8 @@ def main():
         if save_interval > 0 and step > 0 and step % save_interval == 0:
             save_checkpoint(output / f"step-{step}.pt", step)
 
+    if start_step >= max_steps:
+        raise ValueError(f"resume step {start_step} is already at or beyond max_steps={max_steps}")
     save_checkpoint(output / "final.pt", max_steps - 1)
     print(f"Training finished: {output / 'final.pt'}")
 
