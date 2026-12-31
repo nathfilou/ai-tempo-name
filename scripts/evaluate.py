@@ -22,6 +22,14 @@ from filouai.model import FilouLM, ModelConfig
 VALID_METRICS = {"exact_match", "contains", "token_f1"}
 
 
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def normalize(text):
     text = unicodedata.normalize("NFKC", str(text)).casefold()
     return " ".join(text.strip().split())
@@ -122,9 +130,9 @@ def main():
     model.eval()
     tokenizer = Tokenizer.from_file(args.tokenizer)
     tasks = load_tasks(args.tasks)
-    benchmark_sha256 = hashlib.sha256(Path(args.tasks).read_bytes()).hexdigest()
-    checkpoint_sha256 = hashlib.sha256(Path(args.checkpoint).read_bytes()).hexdigest()
-    tokenizer_sha256 = hashlib.sha256(Path(args.tokenizer).read_bytes()).hexdigest()
+    benchmark_sha256 = file_sha256(args.tasks)
+    checkpoint_sha256 = file_sha256(args.checkpoint)
+    tokenizer_sha256 = file_sha256(args.tokenizer)
 
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(device)
@@ -133,6 +141,7 @@ def main():
     metric_scores = defaultdict(list)
     exact_matches = []
     generated_token_count = 0
+    prompt_token_count = 0
     started = time.perf_counter()
 
     with torch.inference_mode():
@@ -141,6 +150,7 @@ def main():
             if not encoded:
                 raise ValueError(f"Task {task['id']!r} produced an empty tokenized prompt")
             encoded = encoded[-config.max_seq_len:]
+            prompt_token_count += len(encoded)
             input_ids = torch.tensor([encoded], dtype=torch.long, device=device)
             output_ids = model.generate(
                 input_ids,
@@ -179,6 +189,12 @@ def main():
         "tokenizer_sha256": tokenizer_sha256,
         "benchmark_sha256": benchmark_sha256,
         "device": str(device),
+        "runtime": {
+            "python": __import__("platform").python_version(),
+            "pytorch": torch.__version__,
+            "cuda": torch.version.cuda,
+            "gpu": torch.cuda.get_device_name(device) if device.type == "cuda" else None,
+        },
         "model": {
             "parameters": model.parameter_count(),
             "config": state["config"],
@@ -195,10 +211,15 @@ def main():
             "score_percent": 100 * overall,
             "exact_match_rate": sum(exact_matches) / len(exact_matches),
             "elapsed_seconds": elapsed,
+            "prompt_tokens": prompt_token_count,
+            "prompt_tokens_per_second": prompt_token_count / max(elapsed, 1e-9),
             "generated_tokens": generated_token_count,
             "generated_tokens_per_second": generated_token_count / max(elapsed, 1e-9),
-            "peak_vram_bytes": (
+            "peak_vram_allocated_bytes": (
                 torch.cuda.max_memory_allocated(device) if device.type == "cuda" else None
+            ),
+            "peak_vram_reserved_bytes": (
+                torch.cuda.max_memory_reserved(device) if device.type == "cuda" else None
             ),
         },
         "by_category": {
