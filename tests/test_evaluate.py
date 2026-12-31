@@ -75,3 +75,11 @@ def test_load_tasks_rejects_empty_prompt(tmp_path):
     path.write_text(json.dumps(row), encoding="utf-8")
     with pytest.raises(ValueError, match="non-empty"):
         load_tasks(path)
+
+
+def test_load_tasks_rejects_invalid_answers_type(tmp_path):
+    path = tmp_path / "bad-answers.jsonl"
+    row = {"id": "x", "category": "fr", "prompt": "Q", "answers": 42}
+    path.write_text(json.dumps(row), encoding="utf-8")
+    with pytest.raises(TypeError, match="answers"):
+        load_tasks(path)
