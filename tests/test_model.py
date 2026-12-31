@@ -116,3 +116,38 @@ def test_forward_rejects_sequence_over_context():
     tokens = torch.randint(0, model.config.vocab_size, (1, 9))
     with pytest.raises(ValueError, match="max_seq_len"):
         model(tokens)
+
+
+def test_gradient_checkpointing_supports_backward():
+    cfg = small_config(gradient_checkpointing=True)
+    model = FilouLM(cfg).train()
+    tokens = torch.randint(0, cfg.vocab_size, (2, 8))
+    _, loss = model(tokens, tokens)
+    loss.backward()
+    assert model.tok_embeddings.weight.grad is not None
+    assert torch.isfinite(model.tok_embeddings.weight.grad).all()
+
+
+def test_gqa_backend_fallback_repeats_kv_heads(monkeypatch):
+    from filouai.model import Attention
+
+    attention = Attention(small_config()).eval()
+    original = torch.nn.functional.scaled_dot_product_attention
+    calls = {"native": 0, "fallback": 0}
+
+    def simulated_backend(q, k, v, **kwargs):
+        if kwargs.pop("enable_gqa", False):
+            calls["native"] += 1
+            raise TypeError("simulated backend without GQA support")
+        calls["fallback"] += 1
+        return original(q, k, v, **kwargs)
+
+    monkeypatch.setattr(
+        torch.nn.functional, "scaled_dot_product_attention", simulated_backend
+    )
+    x = torch.randn(2, 5, 64)
+    cos = torch.ones(5, 16)
+    sin = torch.zeros(5, 16)
+    output = attention(x, cos, sin)
+    assert output.shape == x.shape
+    assert calls == {"native": 1, "fallback": 1}
