@@ -60,3 +60,18 @@ def test_load_tasks_rejects_unknown_metric(tmp_path):
     path.write_text(json.dumps(row), encoding="utf-8")
     with pytest.raises(ValueError, match="unsupported metric"):
         load_tasks(path)
+
+
+def test_load_tasks_rejects_non_object_json(tmp_path):
+    path = tmp_path / "not-object.jsonl"
+    path.write_text('["not", "an", "object"]', encoding="utf-8")
+    with pytest.raises(ValueError, match="JSON object"):
+        load_tasks(path)
+
+
+def test_load_tasks_rejects_empty_prompt(tmp_path):
+    path = tmp_path / "empty-prompt.jsonl"
+    row = {"id": "x", "category": "fr", "prompt": "  ", "reference": "A"}
+    path.write_text(json.dumps(row), encoding="utf-8")
+    with pytest.raises(ValueError, match="non-empty"):
+        load_tasks(path)
