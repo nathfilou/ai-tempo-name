@@ -1,66 +1,56 @@
 # FilouAI (working name)
 
-> Compact, general-purpose language-model research project. The project name is temporary and will be changed later.
+> Compact general-purpose language-model research project. The project name is temporary.
 
-**Status:** foundation / research phase — no trained model is published yet.
+**Status:** first trainable architecture and Colab pipeline committed; no checkpoint has been trained or validated yet.
 
-## Mission
+## Goal
 
-Research and build a compact general-purpose language model that offers the strongest practical quality per parameter, byte of memory, and unit of compute. The project will investigate Marlin-style recurrent reasoning and adaptive inference, while validating every improvement with reproducible experiments.
+Build a compact language model with strong quality per parameter and per unit of compute. French and English are priorities. Quality claims will require reproducible evaluations against public baselines.
 
-This is a research goal, not a claim that a small model already matches larger models.
+## Current implementation
 
-## Principles
+The first experimental model is a decoder-only Transformer with:
+- Rotary positional embeddings (RoPE)
+- Grouped-query attention (GQA)
+- RMSNorm and SwiGLU
+- PyTorch scaled-dot-product attention (SDPA)
+- Optional tied token embeddings
+- Autoregressive generation
 
-- **Measure before claiming:** publish benchmark protocols, baselines, hardware, and limitations.
-- **Reproduce before modifying:** establish a faithful baseline of the reference method before proposing changes.
-- **Separate model quality from inference tricks:** report base-model and reasoning-enabled results independently.
-- **Keep experiments reproducible:** version datasets, configs, seeds, checkpoints, and evaluation scripts.
-- **Respect data and licenses:** track every dataset/model source and its license; do not train on unverified data.
-- **Build for constrained hardware:** make memory, speed, and quality first-class metrics.
-- **French-first quality, general-purpose scope:** prioritize strong French and English while retaining broad capabilities.
+The starter configuration is intentionally small for pipeline validation. It is **not** a capable assistant yet. Training from scratch requires a large, clean, licensed corpus; a tiny upload only verifies that the pipeline runs.
 
-## Initial research direction
+## Quick start
 
-1. Survey and reproduce the relevant Marlin method and its official evaluation setup.
-2. Benchmark small open-weight base models that fit the available development hardware.
-3. Build a clean training and evaluation pipeline.
-4. Test supervised fine-tuning and carefully filtered distillation.
-5. Investigate recurrent latent reasoning / memory and adaptive compute as separate experiments.
-6. Quantize and measure deployment performance only after quality baselines are stable.
-
-The exact base model, architecture changes, and model sizes remain decisions to make from evidence. No compatibility with a specific runtime is assumed until tested.
-
-## Repository layout
-
-```text
-configs/       Experiment configurations
-docs/          Research notes, decisions, roadmap
-src/filouai/   Python package and experiment code
-tests/         Automated tests
-scripts/       Reproducible command-line helpers
-data/          Local-only datasets (never commit raw/private data)
-checkpoints/   Local-only model weights
-```
-
-## Development setup
-
-Python 3.11 or newer is the initial target. Training dependencies will be added only when the first baseline is selected.
+Python 3.11+:
 
 ```bash
-python -m venv .venv
-# Windows PowerShell:
-.venv\Scripts\Activate.ps1
-# Linux/macOS:
-# source .venv/bin/activate
-
-python -m pip install --upgrade pip
+pip install -e .
+python scripts/train_tokenizer.py --files data/raw/corpus.txt --vocab-size 8192
+python scripts/prepare_data.py --input data/raw/corpus.txt
+python scripts/train.py --config configs/tiny.yaml --out runs/tiny
+python scripts/generate.py --checkpoint runs/tiny/final.pt --prompt "Bonjour"
 ```
 
-## Project status
+A ready-to-open Colab notebook is at [notebooks/01_train_filou_colab.ipynb](notebooks/01_train_filou_colab.ipynb). Select a GPU runtime first. Do not commit datasets or model weights to Git.
 
-See [the roadmap](docs/ROADMAP.md) and [research principles](docs/RESEARCH.md).
+## Research discipline
+
+- Reproduce reference methods from primary papers and official code before claiming a Marlin-style implementation.
+- Keep model quality, reasoning methods, and adaptive compute experiments separate.
+- Record dataset provenance, license, preprocessing, configuration, seed, hardware, loss, throughput, and memory.
+- Compare models with identical prompts, tokenization rules, evaluation sets, and hardware.
+- No claims of matching larger models without evidence.
+
+## Next milestones
+
+1. Validate the training pipeline on a small licensed corpus.
+2. Build a robust dataset registry and evaluation harness.
+3. Establish a strong pretrained baseline before investing in large-scale pretraining from scratch.
+4. Investigate distillation, recurrent reasoning, adaptive compute, and quantization as measurable experiments.
+
+See [ROADMAP](docs/ROADMAP.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [DATASETS](docs/DATASETS.md), and [RESEARCH](docs/RESEARCH.md).
 
 ## License
 
-A license has not yet been selected. Until one is added, all rights are reserved by default. Check the licenses of all upstream models, code, and datasets before reuse or redistribution.
+No project license has been selected yet. All rights are reserved by default until one is added.
