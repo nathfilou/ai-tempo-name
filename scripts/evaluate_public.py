@@ -22,6 +22,9 @@ DEFAULT_TASKS = [
     "truthfulqa_mc2",
     "french_bench",
     "belebele_fra_Latn",
+    "belebele_eng_Latn",
+    "mgsm_direct_fr",
+    "mgsm_direct_en",
 ]
 
 
