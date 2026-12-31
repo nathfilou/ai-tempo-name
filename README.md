@@ -50,7 +50,7 @@ python scripts/evaluate_transformers.py --model MODEL_ID --out runs/baseline.jso
 python scripts/compare_evaluations.py runs/evaluation.json runs/baseline.json
 ```
 
-The included sample suite is a small internal diagnostic, **not an official leaderboard benchmark**. Read [docs/EVALUATION.md](docs/EVALUATION.md) before publishing comparisons.
+The included sample suite is a small internal diagnostic, **not an official leaderboard benchmark**. For public benchmarks (MMLU, GSM8K, IFEval, ARC-Challenge, HellaSwag, TruthfulQA, FrenchBench and French Belebele), install `pip install -e ".[public-eval]"` and read [docs/PUBLIC_BENCHMARKS.md](docs/PUBLIC_BENCHMARKS.md).
 
 ## Research discipline
 
