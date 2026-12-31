@@ -3,14 +3,14 @@
 This is a lightweight project benchmark, not an official leaderboard score.
 """
 import argparse
-from collections import Counter, defaultdict
 import hashlib
 import json
 import math
-from pathlib import Path
 import random
 import time
 import unicodedata
+from collections import Counter, defaultdict
+from pathlib import Path
 
 import numpy as np
 import torch
