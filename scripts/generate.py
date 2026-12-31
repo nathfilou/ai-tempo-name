@@ -1,8 +1,9 @@
 """Run text generation from a FilouLM checkpoint."""
 import argparse
-from pathlib import Path
+
 import torch
 from tokenizers import Tokenizer
+
 from filouai.model import FilouLM, ModelConfig
 
 
