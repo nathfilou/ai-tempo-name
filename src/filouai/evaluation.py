@@ -57,11 +57,15 @@ def load_tasks(path):
             task = json.loads(line)
         except json.JSONDecodeError as exc:
             raise ValueError(f"{path}:{line_number}: invalid JSON: {exc}") from exc
+        if not isinstance(task, dict):
+            raise ValueError(f"{path}:{line_number}: each task must be a JSON object")
         required = {"id", "category", "prompt"}
         missing = required - task.keys()
         if missing:
             raise ValueError(f"{path}:{line_number}: missing fields {sorted(missing)}")
-        task_id = str(task["id"])
+        task_id = str(task["id"]).strip()
+        if not task_id or not str(task["category"]).strip() or not str(task["prompt"]).strip():
+            raise ValueError(f"{path}:{line_number}: id, category and prompt must be non-empty")
         if task_id in seen_ids:
             raise ValueError(f"{path}:{line_number}: duplicate task id {task_id!r}")
         seen_ids.add(task_id)
