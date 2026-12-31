@@ -36,6 +36,7 @@ def build_parser():
     parser.add_argument("--checkpoint", help="Native FilouLM checkpoint")
     parser.add_argument("--tokenizer", default="artifacts/tokenizer.json")
     parser.add_argument("--model", help="Hugging Face model ID/path for --backend hf")
+    parser.add_argument("--model-revision", default="main", help="Immutable Hub commit recommended for HF baselines")
     parser.add_argument("--device", default=None)
     parser.add_argument("--dtype", choices=("auto", "fp32", "fp16", "bf16"), default="auto")
     parser.add_argument("--tasks", nargs="+", default=DEFAULT_TASKS)
@@ -53,8 +54,8 @@ def build_parser():
 
 def main():
     args = build_parser().parse_args()
-    if args.limit is not None and not 0 < args.limit <= 1:
-        raise SystemExit("--limit must be a fraction in (0, 1]; use no --limit for full splits")
+    if args.limit is not None and (args.limit <= 0 or (args.limit > 1 and not args.limit.is_integer())):
+        raise SystemExit("--limit must be a positive integer or a fraction in (0, 1]; omit for full splits")
     if args.batch_size <= 0:
         raise SystemExit("--batch-size must be positive")
     if args.backend == "filou" and not args.checkpoint:
@@ -93,14 +94,16 @@ def main():
         }
     else:
         from lm_eval.models.huggingface import HFLM
+        hf_dtype = {"fp32": "float32", "fp16": "float16", "bf16": "bfloat16", "auto": "auto"}[args.dtype]
         model = HFLM(
             pretrained=args.model,
+            revision=args.model_revision,
             device=args.device or ("cuda" if torch.cuda.is_available() else "cpu"),
-            dtype=args.dtype if args.dtype != "auto" else "auto",
+            dtype=hf_dtype,
             trust_remote_code=False,
             batch_size=args.batch_size,
         )
-        model_artifacts = {"model_id": args.model, "dtype": args.dtype}
+        model_artifacts = {"model_id": args.model, "revision": args.model_revision, "dtype": hf_dtype}
 
     results = simple_evaluate(
         model=model,
@@ -121,7 +124,7 @@ def main():
 
     report = {
         "benchmark_suite": "EleutherAI/lm-evaluation-harness",
-        "lm_eval_version": getattr(lm_eval, "__version__", "unknown"),
+        "lm_eval_version": __import__("importlib.metadata", fromlist=["version"]).version("lm_eval"),
         "python_version": platform.python_version(),
         "pytorch_version": torch.__version__,
         "cuda_version": torch.version.cuda,
