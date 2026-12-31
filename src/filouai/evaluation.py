@@ -1,0 +1,77 @@
+"""Shared scoring and task-loading utilities for reproducible evaluation."""
+from collections import Counter
+import json
+from pathlib import Path
+import unicodedata
+
+
+VALID_METRICS = {"exact_match", "contains", "token_f1"}
+
+
+def normalize(text):
+    text = unicodedata.normalize("NFKC", str(text)).casefold()
+    return " ".join(text.strip().split())
+
+
+def token_f1(prediction, reference):
+    predicted = normalize(prediction).split()
+    expected = normalize(reference).split()
+    if not predicted or not expected:
+        return float(predicted == expected)
+    common = sum((Counter(predicted) & Counter(expected)).values())
+    if not common:
+        return 0.0
+    precision = common / len(predicted)
+    recall = common / len(expected)
+    return 2 * precision * recall / (precision + recall)
+
+
+def score_answer(prediction, references, metric):
+    normalized_prediction = normalize(prediction)
+    candidates = [normalize(item) for item in references]
+    if metric == "exact_match":
+        return float(normalized_prediction in candidates)
+    if metric == "contains":
+        return float(any(item and item in normalized_prediction for item in candidates))
+    if metric == "token_f1":
+        return max(token_f1(normalized_prediction, item) for item in candidates)
+    raise ValueError(f"Unsupported metric: {metric}")
+
+
+def load_tasks(path):
+    tasks = []
+    seen_ids = set()
+    for line_number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        try:
+            task = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{path}:{line_number}: invalid JSON: {exc}") from exc
+        required = {"id", "category", "prompt"}
+        missing = required - task.keys()
+        if missing:
+            raise ValueError(f"{path}:{line_number}: missing fields {sorted(missing)}")
+        task_id = str(task["id"])
+        if task_id in seen_ids:
+            raise ValueError(f"{path}:{line_number}: duplicate task id {task_id!r}")
+        seen_ids.add(task_id)
+        references = task.get("answers", [task.get("reference", "")])
+        if isinstance(references, str):
+            references = [references]
+        references = [str(value) for value in references if str(value)]
+        metric = task.get("metric", "exact_match")
+        if not references:
+            raise ValueError(f"{path}:{line_number}: at least one reference answer is required")
+        if metric not in VALID_METRICS:
+            raise ValueError(f"{path}:{line_number}: unsupported metric {metric!r}")
+        tasks.append({
+            "id": task_id,
+            "category": str(task["category"]),
+            "prompt": str(task["prompt"]),
+            "references": references,
+            "metric": metric,
+        })
+    if not tasks:
+        raise ValueError(f"No evaluation tasks found in {path}")
+    return tasks
