@@ -32,7 +32,25 @@ python scripts/train.py --config configs/tiny.yaml --out runs/tiny
 python scripts/generate.py --checkpoint runs/tiny/final.pt --prompt "Bonjour"
 ```
 
-A ready-to-open Colab notebook is at [notebooks/01_train_filou_colab.ipynb](notebooks/01_train_filou_colab.ipynb). Select a GPU runtime first. Do not commit datasets or model weights to Git.
+A ready-to-open Colab notebook is at [notebooks/01_train_filou_colab.ipynb](notebooks/01_train_filou_colab.ipynb). Do not launch training until the data, baseline and evaluation protocol are ready. Do not commit datasets or model weights to Git.
+
+## Evaluation
+
+Run the project's diagnostic suite against a trained FilouLM checkpoint:
+
+```bash
+python scripts/evaluate.py --checkpoint runs/tiny/final.pt
+```
+
+Evaluate a Hugging Face causal model on the same prompts (optional dependencies):
+
+```bash
+pip install -e ".[eval]"
+python scripts/evaluate_transformers.py --model MODEL_ID --out runs/baseline.json
+python scripts/compare_evaluations.py runs/evaluation.json runs/baseline.json
+```
+
+The included sample suite is a small internal diagnostic, **not an official leaderboard benchmark**. Read [docs/EVALUATION.md](docs/EVALUATION.md) before publishing comparisons.
 
 ## Research discipline
 
