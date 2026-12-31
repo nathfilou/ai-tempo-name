@@ -5,10 +5,10 @@ from filouai.model import FilouLM, ModelConfig
 
 
 def small_config(**overrides):
-    values = dict(
-        vocab_size=128, max_seq_len=24, dim=64, n_layers=2,
-        n_heads=4, n_kv_heads=2, multiple_of=32,
-    )
+    values = {
+        "vocab_size": 128, "max_seq_len": 24, "dim": 64, "n_layers": 2,
+        "n_heads": 4, "n_kv_heads": 2, "multiple_of": 32,
+    }
     values.update(overrides)
     return ModelConfig(**values)
 
