@@ -75,11 +75,13 @@ def load_tasks(path):
         references = task.get("answers", [task.get("reference", "")])
         if isinstance(references, str):
             references = [references]
+        if not isinstance(references, list):
+            raise TypeError(f"{path}:{line_number}: answers must be a string or list of strings")
         references = [str(value) for value in references if str(value)]
         metric = task.get("metric", "exact_match")
         if not references:
             raise ValueError(f"{path}:{line_number}: at least one reference answer is required")
-        if metric not in VALID_METRICS:
+        if not isinstance(metric, str) or metric not in VALID_METRICS:
             raise ValueError(f"{path}:{line_number}: unsupported metric {metric!r}")
         tasks.append({
             "id": task_id,
