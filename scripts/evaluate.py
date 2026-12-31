@@ -4,6 +4,7 @@ This is a lightweight project benchmark, not an official leaderboard score.
 """
 import argparse
 from collections import Counter, defaultdict
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -121,6 +122,9 @@ def main():
     model.eval()
     tokenizer = Tokenizer.from_file(args.tokenizer)
     tasks = load_tasks(args.tasks)
+    benchmark_sha256 = hashlib.sha256(Path(args.tasks).read_bytes()).hexdigest()
+    checkpoint_sha256 = hashlib.sha256(Path(args.checkpoint).read_bytes()).hexdigest()
+    tokenizer_sha256 = hashlib.sha256(Path(args.tokenizer).read_bytes()).hexdigest()
 
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(device)
@@ -170,7 +174,10 @@ def main():
         "benchmark_version": 1,
         "warning": "Custom diagnostic suite; not directly comparable to official public leaderboard scores.",
         "checkpoint": str(args.checkpoint),
+        "checkpoint_sha256": checkpoint_sha256,
         "tokenizer": str(args.tokenizer),
+        "tokenizer_sha256": tokenizer_sha256,
+        "benchmark_sha256": benchmark_sha256,
         "device": str(device),
         "model": {
             "parameters": model.parameter_count(),
