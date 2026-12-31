@@ -41,7 +41,7 @@ def main():
     train_path, val_path = Path(dc["train_bin"]), Path(dc["val_bin"])
     if not train_path.is_file() or not val_path.is_file():
         raise FileNotFoundError("Run scripts/prepare_data.py before training.")
-    dtype = np.uint32 if max(model_cfg.vocab_size, 65536) > 65535 else np.uint16
+    dtype = np.uint32 if model_cfg.vocab_size > 65535 else np.uint16
     train = np.memmap(train_path, dtype=dtype, mode="r")
     val = np.memmap(val_path, dtype=dtype, mode="r")
     seq = model_cfg.max_seq_len
@@ -94,6 +94,10 @@ def main():
         start_step = int(state["step"]) + 1
         if "torch_rng" in state:
             torch.set_rng_state(state["torch_rng"])
+        if "numpy_rng" in state:
+            np.random.set_state(state["numpy_rng"])
+        if "python_rng" in state:
+            random.setstate(state["python_rng"])
         if device.type == "cuda" and "cuda_rng" in state:
             torch.cuda.set_rng_state_all(state["cuda_rng"])
         print(f"Resuming at step {start_step}")
