@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from scripts.evaluate import load_tasks, normalize, score_answer, token_f1
+from filouai.evaluation import load_tasks, normalize, score_answer, token_f1
 
 
 def test_normalize_unicode_case_and_whitespace():
