@@ -27,6 +27,9 @@ La liste est définie dans `scripts/evaluate_public.py` :
 | `french_bench` | Compréhension, grammaire, vocabulaire et QA en français | Métriques propres aux sous-tâches |
 | `belebele_fra_Latn` / `belebele_eng_Latn` | Compréhension écrite française et anglaise | Accuracy |
 | `mgsm_direct_fr` / `mgsm_direct_en` | Résolution de problèmes mathématiques en français et anglais | Exact match |
+| `hendrycks_math` | Problèmes mathématiques avancés (MATH) | Exact match |
+| `mmlu_pro` | Connaissances académiques renforcées | Accuracy |
+| `bbh` | Raisonnement sur un ensemble de tâches difficiles | Métriques propres aux sous-tâches |
 
 MMLU, GSM8K et IFEval reposent respectivement sur les jeux de données publics `cais/mmlu`, `openai/gsm8k` et `google/IFEval`. Les fiches Hugging Face indiquent MIT, MIT et Apache-2.0 pour ces trois jeux de données. Le benchmark Belebele couvre 122 variantes linguistiques et fournit notamment des tâches française et anglaise. MGSM reprend 250 problèmes mathématiques traduits par des humains dans 10 langues, dont le français ; la suite utilise les variantes françaises et anglaises. FrenchBench regroupe plusieurs tâches françaises ; chaque dataset conserve ses propres conditions d'utilisation. Vérifier les fiches et licences des sources avant toute redistribution des données.
 
