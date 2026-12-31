@@ -1,43 +1,34 @@
-# Architecture research notes
+# Architecture status
 
-## Current decision
+## Implemented baseline
 
-Do not invent a new model architecture before understanding and reproducing the reference. The first implementation is an experiment harness, not a claim of a new architecture.
+FilouLM currently uses a pre-norm decoder-only Transformer:
+- Token embedding and optional tied output projection.
+- RoPE with precomputed cosine/sine tables.
+- Grouped-query attention (GQA) through PyTorch SDPA.
+- RMSNorm and SwiGLU feed-forward blocks.
+- Residual projections initialized with depth-aware scaling.
+- Optional non-reentrant activation checkpointing during training.
+- Incremental key/value cache during autoregressive generation.
+- FP32 accumulation inside RMSNorm and mixed-precision support in the trainer.
 
-## Separate the system into layers
+## Why these choices
 
-1. **Base language model:** tokenizer, embeddings, backbone, normalization, output head, and pretrained weights.
-2. **Training:** supervised fine-tuning, preference / reward optimization if justified, and distillation.
-3. **Reasoning procedure:** any recurrent latent-state or memory mechanism inspired by the Marlin work.
-4. **Adaptive compute policy:** decides whether and how much additional inference compute to allocate.
-5. **Serving runtime:** batching, cache / recurrent state lifecycle, quantization, and API.
+GQA reduces the number of key/value heads and the size of the inference cache. SDPA delegates attention kernel selection to PyTorch, which can use fused CUDA implementations when the device, dtype, and tensor shapes permit. KV caching avoids recomputing the entire prefix for every generated token. RMSNorm and SwiGLU are widely used, well-understood components that form a strong baseline without claiming a novel architecture.
 
-These layers must be evaluated separately. An inference-time loop does not automatically improve the model's learned capabilities, and a larger context window is not the same as recurrent reasoning.
+## Important limits
 
-## Marlin investigation checklist
+This implementation is a clean research baseline, not a finished competitive language model. It has no trained weights, no demonstrated benchmark results, no long-context extrapolation, no speculative decoding, no MoE, and no validated recurrent reasoning mechanism. The quality of a language model depends heavily on data, tokenization, training compute, and post-training—not only on the Transformer block.
 
-Before implementation, document from the primary source:
+## Required validation before scaling
 
-- Exact base checkpoint and revision.
-- Exact recurrent-state / memory representation.
-- What is cached, reused, projected, or updated between reasoning steps.
-- Number and meaning of reasoning slots / steps.
-- Training procedure and data.
-- Inference-time changes and stopping behavior.
-- Supported model families, sequence lengths, and runtimes.
-- Evaluation protocol and hardware.
+1. Run unit tests, including full-sequence versus cached-token logits equivalence.
+2. Benchmark SDPA/GQA on the actual target GPU; backend support varies by PyTorch version and hardware.
+3. Measure peak allocated/reserved VRAM, tokens/second, and validation loss.
+4. Compare tied and untied embeddings and multiple GQA ratios.
+5. Establish a pretrained open-weight baseline before deciding whether training from scratch is a sensible use of compute.
+6. Only add recurrent reasoning or adaptive compute as isolated, ablated experiments with a fixed evaluation suite.
 
-Reproduce the official setup as closely as practical. Label every deviation.
+## Scaling policy
 
-## Candidate model selection
-
-Select a base only after checking:
-
-- Model card, architecture, tokenizer, and exact weight revision.
-- License and commercial / redistribution conditions.
-- French and English baseline quality.
-- Training support and hardware footprint.
-- Context length and runtime support.
-- Whether the reference reasoning method can actually be applied.
-
-A model name or parameter count alone is not enough to choose a base.
+Do not infer model quality from parameter count. Keep the smoke-test configuration separate from any production-scale configuration. Increase depth, width, vocabulary, and context only after measured memory/throughput and data-quality checks.
