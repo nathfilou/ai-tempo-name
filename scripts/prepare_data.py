@@ -25,7 +25,7 @@ def read_documents(path: Path):
         text = path.read_text(encoding="utf-8").strip()
         # Blank-line separated paragraphs become independent samples, allowing a single
         # plain-text corpus to be split without placing its tail in validation.
-        for document in re.split(r"\\n\\s*\\n", text):
+        for document in re.split(r"\n\s*\n", text):
             if document.strip():
                 yield document.strip()
 
