@@ -23,16 +23,6 @@ def validate_compatible_reports(reports):
         raise ValueError("Reports use different generation settings; comparison refused.")
 
 
-def validate_compatible_reports(reports):
-    if len(reports) < 2:
-        raise ValueError("at least two reports are required")
-    if len({report["benchmark_sha256"] for report in reports}) != 1:
-        raise ValueError("Reports use different benchmark files; comparison refused.")
-    settings = {json.dumps(report["generation"], sort_keys=True) for report in reports}
-    if len(settings) != 1:
-        raise ValueError("Reports use different generation settings; comparison refused.")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports", nargs="+")
