@@ -5,7 +5,8 @@ def test_public_suite_includes_english_and_french_benchmarks():
     assert {
         "mmlu", "gsm8k", "ifeval", "arc_challenge",
         "hellaswag", "truthfulqa_mc2", "french_bench",
-        "belebele_fra_Latn",
+        "belebele_fra_Latn", "belebele_eng_Latn",
+        "mgsm_direct_fr", "mgsm_direct_en",
     }.issubset(set(DEFAULT_TASKS))
 
 
