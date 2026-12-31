@@ -1,8 +1,17 @@
 """Shared scoring and task-loading utilities for reproducible evaluation."""
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import unicodedata
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 VALID_METRICS = {"exact_match", "contains", "token_f1"}
