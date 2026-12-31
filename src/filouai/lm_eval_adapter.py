@@ -67,8 +67,9 @@ class FilouLMEval(TemplateLM):
         self.dtype_name = dtype
 
         self.tokenizer = Tokenizer.from_file(str(self.tokenizer_path))
-        self._bos_id = self.tokenizer.token_to_id("[BOS]")
-        self._eos_id = self.tokenizer.token_to_id("[EOS]")
+        vocab = self.tokenizer.get_vocab()
+        self._bos_id = vocab.get("[BOS]")
+        self._eos_id = vocab.get("[EOS]")
         if self._bos_id is None or self._eos_id is None:
             raise ValueError("Tokenizer must define [BOS] and [EOS] special tokens")
         self._tokenizer_name = (
