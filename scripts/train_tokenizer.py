@@ -1,7 +1,8 @@
 """Train a byte-level BPE tokenizer from local UTF-8 text files."""
 import argparse
 from pathlib import Path
-from tokenizers import Tokenizer, models, trainers, pre_tokenizers, decoders
+
+from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
 
 
 def main():
