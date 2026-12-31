@@ -1,10 +1,11 @@
 """FilouLM: compact decoder-only Transformer research implementation.
 
-Features: RoPE, native grouped-query SDPA, RMSNorm, SwiGLU, optional tied
-embeddings, gradient-checkpoint-ready blocks, and incremental KV-cache decoding.
-No pretrained weights are included.
+RoPE, GQA, RMSNorm, SwiGLU, SDPA and incremental KV-cache decoding.
+This is an experimental architecture; no pretrained weights are included.
 """
 from dataclasses import dataclass
+import math
+
 import torch
 from torch import nn
 import torch.nn.functional as F
@@ -29,7 +30,9 @@ class ModelConfig:
     def __post_init__(self):
         if self.vocab_size < 4:
             raise ValueError("vocab_size must be >= 4")
-        if min(self.max_seq_len, self.dim, self.n_layers, self.n_heads, self.n_kv_heads) <= 0:
+        dimensions = (self.max_seq_len, self.dim, self.n_layers,
+                      self.n_heads, self.n_kv_heads)
+        if any(value <= 0 for value in dimensions):
             raise ValueError("model dimensions must be positive")
         if self.dim % self.n_heads:
             raise ValueError("dim must be divisible by n_heads")
@@ -39,6 +42,10 @@ class ModelConfig:
             raise ValueError("head dimension must be even for RoPE")
         if self.multiple_of <= 0:
             raise ValueError("multiple_of must be positive")
+        if self.norm_eps <= 0 or self.rope_theta <= 0:
+            raise ValueError("norm_eps and rope_theta must be positive")
+        if not math.isfinite(self.dropout) or not 0 <= self.dropout < 1:
+            raise ValueError("dropout must be in [0, 1)")
 
 
 class RMSNorm(nn.Module):
@@ -48,9 +55,9 @@ class RMSNorm(nn.Module):
         self.eps = eps
 
     def forward(self, x):
-        # Keep variance accumulation in FP32 for stable mixed-precision training.
-        norm = torch.rsqrt(x.float().pow(2).mean(-1, keepdim=True) + self.eps)
-        return (x * norm.to(x.dtype)) * self.weight
+        # Compute the second moment in FP32 even under mixed precision.
+        inv_rms = torch.rsqrt(x.float().pow(2).mean(-1, keepdim=True) + self.eps)
+        return (x * inv_rms.to(dtype=x.dtype)) * self.weight
 
 
 def rotate_half(x):
@@ -75,6 +82,27 @@ class Attention(nn.Module):
         self.o_proj = nn.Linear(cfg.dim, cfg.dim, bias=False)
         self.dropout = cfg.dropout
 
+    def _sdpa(self, q, k, v, attn_mask, is_causal):
+        kwargs = {
+            "attn_mask": attn_mask,
+            "dropout_p": self.dropout if self.training else 0.0,
+            "is_causal": is_causal,
+        }
+        if self.n_heads == self.n_kv_heads:
+            return F.scaled_dot_product_attention(q, k, v, **kwargs)
+
+        # Prefer native GQA. Some PyTorch/backend combinations expose the
+        # argument but cannot execute it, so retry with explicitly expanded KV.
+        try:
+            return F.scaled_dot_product_attention(
+                q, k, v, enable_gqa=True, **kwargs
+            )
+        except (TypeError, RuntimeError):
+            repeat = self.n_heads // self.n_kv_heads
+            expanded_k = k.repeat_interleave(repeat, dim=1)
+            expanded_v = v.repeat_interleave(repeat, dim=1)
+            return F.scaled_dot_product_attention(q, expanded_k, expanded_v, **kwargs)
+
     def forward(self, x, cos, sin, past_key_value=None, use_cache=False):
         batch, seq, _ = x.shape
         q = self.q_proj(x).view(batch, seq, self.n_heads, self.head_dim).transpose(1, 2)
@@ -82,32 +110,31 @@ class Attention(nn.Module):
         v = self.v_proj(x).view(batch, seq, self.n_kv_heads, self.head_dim).transpose(1, 2)
         q, k = apply_rope(q, k, cos, sin)
 
+        past_len = 0
         if past_key_value is not None:
             old_k, old_v = past_key_value
+            past_len = old_k.size(-2)
+            if old_k.shape[:2] != (batch, self.n_kv_heads):
+                raise ValueError("KV cache batch/head dimensions do not match input")
+            if old_k.shape != old_v.shape or old_k.size(-1) != self.head_dim:
+                raise ValueError("Invalid KV cache tensor shapes")
+            if old_k.device != k.device or old_k.dtype != k.dtype:
+                raise ValueError("KV cache device/dtype does not match model input")
             k = torch.cat((old_k, k), dim=-2)
             v = torch.cat((old_v, v), dim=-2)
-        present = (k, v) if use_cache else None
 
-        # Native GQA avoids explicitly repeating K/V heads on supported PyTorch backends.
-        # Cached decoding has a single query against all previous keys, so no causal mask
-        # is needed: every supplied key is from the past or current position.
-        kwargs = {"dropout_p": self.dropout if self.training else 0.0}
-        if past_key_value is None:
-            kwargs["is_causal"] = True
+        total_len = past_len + seq
+        if past_len:
+            # SDPA's is_causal=True uses an upper-left triangular mask, which
+            # is wrong for a multi-token query appended to a non-empty cache.
+            query_positions = torch.arange(past_len, total_len, device=x.device)
+            key_positions = torch.arange(total_len, device=x.device)
+            causal_mask = key_positions[None, :] <= query_positions[:, None]
+            y = self._sdpa(q, k, v, causal_mask[None, None, :, :], False)
         else:
-            kwargs["is_causal"] = False
-        if self.n_heads != self.n_kv_heads:
-            kwargs["enable_gqa"] = True
-        try:
-            y = F.scaled_dot_product_attention(q, k, v, **kwargs)
-        except TypeError:
-            # Compatibility fallback for older PyTorch versions lacking enable_gqa.
-            kwargs.pop("enable_gqa", None)
-            if self.n_heads != self.n_kv_heads:
-                repeat = self.n_heads // self.n_kv_heads
-                k = k.repeat_interleave(repeat, dim=1)
-                v = v.repeat_interleave(repeat, dim=1)
-            y = F.scaled_dot_product_attention(q, k, v, **kwargs)
+            y = self._sdpa(q, k, v, None, True)
+
+        present = (k, v) if use_cache else None
         y = y.transpose(1, 2).contiguous().view(batch, seq, -1)
         result = self.o_proj(y)
         return (result, present) if use_cache else result
@@ -137,7 +164,8 @@ class Block(nn.Module):
     def forward(self, x, cos, sin, past_key_value=None, use_cache=False):
         if use_cache:
             attn_out, present = self.attn(
-                self.attn_norm(x), cos, sin, past_key_value=past_key_value, use_cache=True
+                self.attn_norm(x), cos, sin,
+                past_key_value=past_key_value, use_cache=True,
             )
             x = x + attn_out
             return x + self.ffn(self.ffn_norm(x)), present
@@ -154,19 +182,18 @@ class FilouLM(nn.Module):
         self.norm = RMSNorm(cfg.dim, cfg.norm_eps)
         self.lm_head = nn.Linear(cfg.dim, cfg.vocab_size, bias=False)
 
-        # Initialize modules before tying weights: otherwise the shared matrix is
-        # accidentally initialized twice (once as Embedding and once as Linear).
         self.apply(self._init_weights)
+        residual_std = 0.02 / (2 * cfg.n_layers) ** 0.5
         for layer in self.layers:
-            nn.init.normal_(layer.attn.o_proj.weight, mean=0.0,
-                            std=0.02 / (2 * cfg.n_layers) ** 0.5)
-            nn.init.normal_(layer.ffn.down.weight, mean=0.0,
-                            std=0.02 / (2 * cfg.n_layers) ** 0.5)
+            nn.init.normal_(layer.attn.o_proj.weight, mean=0.0, std=residual_std)
+            nn.init.normal_(layer.ffn.down.weight, mean=0.0, std=residual_std)
         if cfg.tie_embeddings:
             self.lm_head.weight = self.tok_embeddings.weight
 
         head_dim = cfg.dim // cfg.n_heads
-        inv_freq = 1.0 / (cfg.rope_theta ** (torch.arange(0, head_dim, 2).float() / head_dim))
+        inv_freq = 1.0 / (
+            cfg.rope_theta ** (torch.arange(0, head_dim, 2).float() / head_dim)
+        )
         positions = torch.arange(cfg.max_seq_len).float()
         freqs = torch.outer(positions, inv_freq)
         emb = torch.cat((freqs, freqs), dim=-1)
@@ -179,7 +206,14 @@ class FilouLM(nn.Module):
             nn.init.normal_(module.weight, mean=0.0, std=0.02)
 
     def forward(self, input_ids, targets=None, past_key_values=None, use_cache=False):
-        _, seq = input_ids.shape
+        if input_ids.ndim != 2 or input_ids.size(1) == 0:
+            raise ValueError("input_ids must have shape [batch, non-empty sequence]")
+        if input_ids.dtype not in (torch.int32, torch.int64):
+            raise TypeError("input_ids must contain integer token IDs")
+        if past_key_values is not None and len(past_key_values) != len(self.layers):
+            raise ValueError("KV cache must contain one entry per Transformer layer")
+
+        batch, seq = input_ids.shape
         past_len = 0 if past_key_values is None else past_key_values[0][0].size(-2)
         total_len = past_len + seq
         if total_len > self.config.max_seq_len:
@@ -190,6 +224,7 @@ class FilouLM(nn.Module):
         cos = self.rope_cos[past_len:total_len].to(device=x.device, dtype=x.dtype)
         sin = self.rope_sin[past_len:total_len].to(device=x.device, dtype=x.dtype)
         presents = [] if use_cache else None
+
         for index, layer in enumerate(self.layers):
             past = None if past_key_values is None else past_key_values[index]
             if self.config.gradient_checkpointing and self.training and not use_cache:
@@ -199,12 +234,14 @@ class FilouLM(nn.Module):
                 presents.append(present)
             else:
                 x = layer(x, cos, sin)
+
         logits = self.lm_head(self.norm(x))
         loss = None
         if targets is not None:
+            if targets.shape != input_ids.shape:
+                raise ValueError("targets must have the same shape as input_ids")
             loss = F.cross_entropy(
-                logits.reshape(-1, logits.size(-1)),
-                targets.reshape(-1),
+                logits.reshape(-1, logits.size(-1)), targets.reshape(-1)
             )
         if use_cache:
             return logits, loss, tuple(presents)
@@ -212,30 +249,48 @@ class FilouLM(nn.Module):
 
     @torch.no_grad()
     def generate(self, input_ids, max_new_tokens=100, temperature=0.8, top_k=50):
-        if temperature < 0:
-            raise ValueError("temperature must be non-negative")
+        if max_new_tokens < 0:
+            raise ValueError("max_new_tokens must be non-negative")
+        if not math.isfinite(temperature) or temperature < 0:
+            raise ValueError("temperature must be finite and non-negative")
+        if top_k is not None and top_k < 0:
+            raise ValueError("top_k must be non-negative")
+        if input_ids.ndim != 2 or input_ids.size(1) == 0:
+            raise ValueError("input_ids must have shape [batch, non-empty sequence]")
+        if max_new_tokens == 0:
+            return input_ids
+
+        was_training = self.training
         self.eval()
-        input_ids = input_ids[:, -self.config.max_seq_len:]
-        logits, _, cache = self(input_ids, use_cache=True)
-        for step in range(max_new_tokens):
-            next_logits = logits[:, -1, :]
-            if temperature == 0:
-                next_id = next_logits.argmax(dim=-1, keepdim=True)
-            else:
-                next_logits = next_logits / temperature
-                if top_k and top_k > 0:
-                    k = min(int(top_k), next_logits.size(-1))
-                    threshold = torch.topk(next_logits, k, dim=-1).values[:, -1, None]
-                    next_logits = next_logits.masked_fill(next_logits < threshold, -float("inf"))
-                next_id = torch.multinomial(F.softmax(next_logits, dim=-1), num_samples=1)
-            input_ids = torch.cat((input_ids, next_id), dim=1)
-            if step + 1 < max_new_tokens:
-                if input_ids.size(1) >= self.config.max_seq_len:
-                    input_ids = input_ids[:, -self.config.max_seq_len:]
-                    logits, _, cache = self(input_ids, use_cache=True)
+        try:
+            input_ids = input_ids[:, -self.config.max_seq_len:]
+            logits, _, cache = self(input_ids, use_cache=True)
+            for step in range(max_new_tokens):
+                next_logits = logits[:, -1, :]
+                if temperature == 0:
+                    next_id = next_logits.argmax(dim=-1, keepdim=True)
                 else:
-                    logits, _, cache = self(next_id, past_key_values=cache, use_cache=True)
-        return input_ids
+                    next_logits = next_logits / temperature
+                    if top_k:
+                        k = min(int(top_k), next_logits.size(-1))
+                        threshold = torch.topk(next_logits, k, dim=-1).values[:, -1, None]
+                        next_logits = next_logits.masked_fill(
+                            next_logits < threshold, -float("inf")
+                        )
+                    next_id = torch.multinomial(F.softmax(next_logits, dim=-1), num_samples=1)
+                input_ids = torch.cat((input_ids, next_id), dim=1)
+                if step + 1 < max_new_tokens:
+                    if input_ids.size(1) > self.config.max_seq_len:
+                        input_ids = input_ids[:, -self.config.max_seq_len:]
+                        logits, _, cache = self(input_ids, use_cache=True)
+                    else:
+                        logits, _, cache = self(
+                            next_id, past_key_values=cache, use_cache=True
+                        )
+            return input_ids
+        finally:
+            if was_training:
+                self.train()
 
     def parameter_count(self):
-        return sum(p.numel() for p in self.parameters())
+        return sum(parameter.numel() for parameter in self.parameters())
