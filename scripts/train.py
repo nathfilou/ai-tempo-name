@@ -147,7 +147,10 @@ def main():
         }
         if device.type == "cuda":
             state["cuda_rng"] = torch.cuda.get_rng_state_all()
-        torch.save(state, path)
+        checkpoint_path = Path(path)
+        temporary_path = checkpoint_path.with_suffix(checkpoint_path.suffix + ".tmp")
+        torch.save(state, temporary_path)
+        temporary_path.replace(checkpoint_path)
 
     if start_step >= max_steps:
         raise ValueError(f"resume step {start_step} is already at or beyond max_steps={max_steps}")
