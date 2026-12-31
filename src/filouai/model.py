@@ -213,7 +213,7 @@ class FilouLM(nn.Module):
         if past_key_values is not None and len(past_key_values) != len(self.layers):
             raise ValueError("KV cache must contain one entry per Transformer layer")
 
-        batch, seq = input_ids.shape
+        seq = input_ids.size(1)
         past_len = 0 if past_key_values is None else past_key_values[0][0].size(-2)
         total_len = past_len + seq
         if total_len > self.config.max_seq_len:
