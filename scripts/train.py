@@ -1,92 +1,193 @@
-"""Minimal, resumable next-token pretraining loop for FilouLM."""
+"""Memory-aware next-token training loop with mixed precision and resumable checkpoints."""
 import argparse
 import math
 import random
+import time
 from pathlib import Path
+
 import numpy as np
 import torch
 import yaml
+
 from filouai.model import FilouLM, ModelConfig
 
 
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--config", default="configs/tiny.yaml")
-    p.add_argument("--out", default="runs/tiny")
-    p.add_argument("--resume", default=None)
-    args = p.parse_args()
-    cfg = yaml.safe_load(Path(args.config).read_text())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", default="configs/tiny.yaml")
+    parser.add_argument("--out", default="runs/tiny")
+    parser.add_argument("--resume", default=None)
+    args = parser.parse_args()
+    cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
     tc, mc, dc = cfg["training"], cfg["model"], cfg["data"]
+
     seed = int(tc.get("seed", 42))
-    random.seed(seed); np.random.seed(seed); torch.manual_seed(seed)
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model_cfg = ModelConfig(**mc)
     model = FilouLM(model_cfg).to(device)
     print(f"device={device} parameters={model.parameter_count():,}")
-    train = np.memmap(dc["train_bin"], dtype=np.uint16, mode="r")
-    val = np.memmap(dc["val_bin"], dtype=np.uint16, mode="r")
+    if device.type == "cuda":
+        props = torch.cuda.get_device_properties(0)
+        print(f"gpu={props.name} vram={props.total_memory / 2**30:.2f} GiB")
+
+    train_path, val_path = Path(dc["train_bin"]), Path(dc["val_bin"])
+    if not train_path.is_file() or not val_path.is_file():
+        raise FileNotFoundError("Run scripts/prepare_data.py before training.")
+    dtype = np.uint32 if max(model_cfg.vocab_size, 65536) > 65535 else np.uint16
+    train = np.memmap(train_path, dtype=dtype, mode="r")
+    val = np.memmap(val_path, dtype=dtype, mode="r")
     seq = model_cfg.max_seq_len
-    if len(train) <= seq or len(val) <= seq:
-        raise ValueError("train.bin and val.bin must each contain more than max_seq_len tokens")
+    if len(train) <= seq + 1 or len(val) <= seq + 1:
+        raise ValueError("Both splits need more than max_seq_len + 1 tokens.")
 
     def batch(source):
         starts = torch.randint(0, len(source) - seq - 1, (int(tc["batch_size"]),))
-        x = torch.stack([torch.from_numpy(np.array(source[s:s+seq], dtype=np.int64)) for s in starts])
-        y = torch.stack([torch.from_numpy(np.array(source[s+1:s+seq+1], dtype=np.int64)) for s in starts])
-        return x.to(device), y.to(device)
+        x = torch.stack([
+            torch.from_numpy(np.array(source[int(s):int(s) + seq], dtype=np.int64))
+            for s in starts
+        ])
+        y = torch.stack([
+            torch.from_numpy(np.array(source[int(s) + 1:int(s) + seq + 1], dtype=np.int64))
+            for s in starts
+        ])
+        return x.to(device, non_blocking=True), y.to(device, non_blocking=True)
 
-    optimizer = torch.optim.AdamW(model.parameters(), lr=float(tc["learning_rate"]),
-                                  weight_decay=float(tc.get("weight_decay", 0.1)), betas=(0.9, 0.95))
-    scaler_enabled = device.type == "cuda" and tc.get("precision", "bf16") == "fp16"
-    scaler = torch.amp.GradScaler("cuda", enabled=scaler_enabled)
+    # AdamW decay is applied to matrix weights, not normalization vectors.
+    decay, no_decay = [], []
+    for parameter in model.parameters():
+        if not parameter.requires_grad:
+            continue
+        (decay if parameter.ndim >= 2 else no_decay).append(parameter)
+    groups = [
+        {"params": decay, "weight_decay": float(tc.get("weight_decay", 0.1))},
+        {"params": no_decay, "weight_decay": 0.0},
+    ]
+    fused = device.type == "cuda" and "fused" in torch.optim.AdamW.__init__.__code__.co_varnames
+    optimizer = torch.optim.AdamW(
+        groups, lr=float(tc["learning_rate"]), betas=(0.9, 0.95), fused=fused
+    )
+
+    precision = tc.get("precision", "bf16").lower()
+    use_bf16 = device.type == "cuda" and precision == "bf16" and torch.cuda.is_bf16_supported()
+    use_fp16 = device.type == "cuda" and precision == "fp16"
+    scaler = torch.amp.GradScaler("cuda", enabled=use_fp16)
+    if precision == "bf16" and device.type == "cuda" and not use_bf16:
+        print("BF16 unavailable: using FP32 for numerical safety.")
+    use_amp = use_bf16 or use_fp16
+    amp_dtype = torch.bfloat16 if use_bf16 else torch.float16
+
     start_step = 0
     if args.resume:
         state = torch.load(args.resume, map_location=device, weights_only=False)
-        model.load_state_dict(state["model"]); optimizer.load_state_dict(state["optimizer"])
+        model.load_state_dict(state["model"])
+        optimizer.load_state_dict(state["optimizer"])
+        if "scaler" in state:
+            scaler.load_state_dict(state["scaler"])
         start_step = int(state["step"]) + 1
+        if "torch_rng" in state:
+            torch.set_rng_state(state["torch_rng"])
+        if device.type == "cuda" and "cuda_rng" in state:
+            torch.cuda.set_rng_state_all(state["cuda_rng"])
         print(f"Resuming at step {start_step}")
 
-    precision = tc.get("precision", "bf16")
-    use_bf16 = device.type == "cuda" and precision == "bf16" and torch.cuda.is_bf16_supported()
-    use_fp16 = device.type == "cuda" and precision == "fp16"
-    out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
-    accum = int(tc.get("gradient_accumulation_steps", 1))
+    if tc.get("compile", False) and hasattr(torch, "compile"):
+        print("Compiling model (first step will take longer)...")
+        model = torch.compile(model)
+
+    output = Path(args.out)
+    output.mkdir(parents=True, exist_ok=True)
+    accumulation = int(tc.get("gradient_accumulation_steps", 1))
     max_steps = int(tc["max_steps"])
+    warmup_steps = int(tc.get("warmup_steps", 0))
+    eval_interval = int(tc.get("eval_interval", 100))
+    save_interval = int(tc.get("save_interval", 500))
+    log_interval = int(tc.get("log_interval", 20))
+    min_lr = float(tc["min_learning_rate"])
+    max_lr = float(tc["learning_rate"])
+    eval_batches = int(tc.get("eval_batches", 10))
+
+    def save_checkpoint(path, step):
+        raw_model = model._orig_mod if hasattr(model, "_orig_mod") else model
+        state = {
+            "step": step,
+            "model": raw_model.state_dict(),
+            "optimizer": optimizer.state_dict(),
+            "scaler": scaler.state_dict(),
+            "config": mc,
+            "torch_rng": torch.get_rng_state(),
+            "numpy_rng": np.random.get_state(),
+            "python_rng": random.getstate(),
+        }
+        if device.type == "cuda":
+            state["cuda_rng"] = torch.cuda.get_rng_state_all()
+        torch.save(state, path)
+
     for step in range(start_step, max_steps):
-        progress = step / max(1, max_steps)
-        warmup = min(1.0, (step + 1) / max(1, int(tc.get("warmup_steps", 0))))
-        cosine = 0.5 * (1 + math.cos(math.pi * progress))
-        lr = float(tc["min_learning_rate"]) + (float(tc["learning_rate"]) - float(tc["min_learning_rate"])) * cosine
-        lr *= warmup
-        for group in optimizer.param_groups: group["lr"] = lr
-        model.train(); optimizer.zero_grad(set_to_none=True)
-        for _ in range(accum):
-            x, y = batch(train)
-            with torch.autocast(device_type=device.type, dtype=torch.bfloat16 if use_bf16 else torch.float16, enabled=use_bf16 or use_fp16):
-                _, loss = model(x, y)
-                loss = loss / accum
-            scaler.scale(loss).backward()
+        progress = step / max(1, max_steps - 1)
+        if warmup_steps and step < warmup_steps:
+            lr = max_lr * (step + 1) / warmup_steps
+        else:
+            decay_progress = (step - warmup_steps) / max(1, max_steps - warmup_steps)
+            cosine = 0.5 * (1.0 + math.cos(math.pi * min(1.0, decay_progress)))
+            lr = min_lr + (max_lr - min_lr) * cosine
+        for group in optimizer.param_groups:
+            group["lr"] = lr
+
+        model.train()
+        optimizer.zero_grad(set_to_none=True)
+        total_loss = 0.0
+        step_start = time.perf_counter()
+        for _ in range(accumulation):
+            inputs, targets = batch(train)
+            with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+                _, loss = model(inputs, targets)
+                scaled_loss = loss / accumulation
+            scaler.scale(scaled_loss).backward()
+            total_loss += loss.detach().float().item()
         scaler.unscale_(optimizer)
-        torch.nn.utils.clip_grad_norm_(model.parameters(), float(tc.get("grad_clip", 1.0)))
-        scaler.step(optimizer); scaler.update()
-        if step % 20 == 0:
-            print(f"step={step} loss={loss.item()*accum:.4f} lr={lr:.2e} vram={torch.cuda.max_memory_allocated()/2**30:.2f}GiB" if device.type == "cuda" else f"step={step} loss={loss.item()*accum:.4f} lr={lr:.2e}")
-        if step % int(tc.get("eval_interval", 100)) == 0:
+        grad_norm = torch.nn.utils.clip_grad_norm_(
+            model.parameters(), float(tc.get("grad_clip", 1.0))
+        )
+        scaler.step(optimizer)
+        scaler.update()
+
+        if step % log_interval == 0:
+            elapsed = time.perf_counter() - step_start
+            vram = (
+                f" vram={torch.cuda.max_memory_allocated() / 2**30:.2f}GiB"
+                if device.type == "cuda" else ""
+            )
+            print(
+                f"step={step} train_loss={total_loss / accumulation:.4f} "
+                f"grad_norm={float(grad_norm):.3f} lr={lr:.2e} "
+                f"step_time={elapsed:.2f}s{vram}"
+            )
+
+        if eval_interval > 0 and step % eval_interval == 0:
             model.eval()
-            with torch.no_grad():
-                vals = []
-                for _ in range(10):
-                    x, y = batch(val)
-                    with torch.autocast(device_type=device.type, dtype=torch.bfloat16 if use_bf16 else torch.float16, enabled=use_bf16 or use_fp16):
-                        _, vl = model(x, y)
-                    vals.append(vl.item())
-            print(f"validation_loss={sum(vals)/len(vals):.4f}")
-        if step > 0 and step % int(tc.get("save_interval", 500)) == 0:
-            torch.save({"step": step, "model": model.state_dict(), "optimizer": optimizer.state_dict(), "config": mc}, out / f"step-{step}.pt")
-    torch.save({"step": max_steps - 1, "model": model.state_dict(), "config": mc}, out / "final.pt")
-    print(f"Training finished: {out / 'final.pt'}")
+            losses = []
+            with torch.inference_mode():
+                for _ in range(eval_batches):
+                    inputs, targets = batch(val)
+                    with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+                        _, val_loss = model(inputs, targets)
+                    losses.append(val_loss.float().item())
+            mean_loss = sum(losses) / len(losses)
+            print(f"validation_loss={mean_loss:.4f} perplexity={math.exp(min(mean_loss, 20)):.2f}")
+
+        if save_interval > 0 and step > 0 and step % save_interval == 0:
+            save_checkpoint(output / f"step-{step}.pt", step)
+
+    save_checkpoint(output / "final.pt", max_steps - 1)
+    print(f"Training finished: {output / 'final.pt'}")
 
 
 if __name__ == "__main__":
