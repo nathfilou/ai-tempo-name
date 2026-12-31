@@ -58,7 +58,7 @@ def load_tasks(path):
         except json.JSONDecodeError as exc:
             raise ValueError(f"{path}:{line_number}: invalid JSON: {exc}") from exc
         if not isinstance(task, dict):
-            raise ValueError(f"{path}:{line_number}: each task must be a JSON object")
+            raise TypeError(f"{path}:{line_number}: each task must be a JSON object")
         required = {"id", "category", "prompt"}
         missing = required - task.keys()
         if missing:
