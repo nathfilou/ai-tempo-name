@@ -3,13 +3,13 @@
 Install optional dependencies with: pip install -e ".[eval]"
 """
 import argparse
-from collections import defaultdict
 import hashlib
 import json
 import math
-from pathlib import Path
 import random
 import time
+from collections import defaultdict
+from pathlib import Path
 
 import numpy as np
 import torch
