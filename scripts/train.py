@@ -35,8 +35,10 @@ def main():
     precision = str(tc.get("precision", "bf16")).lower()
     if min(batch_size, accumulation, max_steps, eval_batches, log_interval) <= 0:
         raise ValueError("batch_size, accumulation, max_steps, eval_batches and log_interval must be positive")
-    if warmup_steps < 0 or max_lr <= 0 or min_lr < 0 or min_lr > max_lr:
-        raise ValueError("invalid warmup or learning-rate configuration")
+    if float(tc.get("grad_clip", 1.0)) <= 0:
+        raise ValueError("grad_clip must be positive")
+    if warmup_steps < 0 or warmup_steps >= max_steps or max_lr <= 0 or min_lr < 0 or min_lr > max_lr:
+        raise ValueError("invalid warmup or learning-rate configuration (warmup must be less than max_steps)")
     if precision not in {"fp32", "bf16", "fp16"}:
         raise ValueError("precision must be one of: fp32, bf16, fp16")
 
@@ -66,6 +68,8 @@ def main():
     seq = model_cfg.max_seq_len
     if len(train) <= seq + 1 or len(val) <= seq + 1:
         raise ValueError("Both splits need more than max_seq_len + 1 tokens.")
+    if int(train.max()) >= model_cfg.vocab_size or int(val.max()) >= model_cfg.vocab_size:
+        raise ValueError("Dataset contains token IDs outside model vocab_size.")
 
     def batch(source):
         starts = torch.randint(0, len(source) - seq, (batch_size,))
@@ -145,6 +149,9 @@ def main():
             state["cuda_rng"] = torch.cuda.get_rng_state_all()
         torch.save(state, path)
 
+    if start_step >= max_steps:
+        raise ValueError(f"resume step {start_step} is already at or beyond max_steps={max_steps}")
+
     for step in range(start_step, max_steps):
         if warmup_steps and step < warmup_steps:
             lr = max_lr * (step + 1) / warmup_steps
@@ -200,8 +207,6 @@ def main():
         if save_interval > 0 and step > 0 and step % save_interval == 0:
             save_checkpoint(output / f"step-{step}.pt", step)
 
-    if start_step >= max_steps:
-        raise ValueError(f"resume step {start_step} is already at or beyond max_steps={max_steps}")
     save_checkpoint(output / "final.pt", max_steps - 1)
     print(f"Training finished: {output / 'final.pt'}")
 
