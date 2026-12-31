@@ -10,7 +10,12 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "UNLICENSED" }
 authors = [{ name = "FilouAI contributors" }]
-dependencies = []
+dependencies = [
+  "numpy>=1.26",
+  "PyYAML>=6.0",
+  "tokenizers>=0.20",
+  "torch>=2.4",
+]
 
 [project.optional-dependencies]
 dev = [
