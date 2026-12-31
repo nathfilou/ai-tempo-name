@@ -25,6 +25,9 @@ DEFAULT_TASKS = [
     "belebele_eng_Latn",
     "mgsm_direct_fr",
     "mgsm_direct_en",
+    "hendrycks_math",
+    "mmlu_pro",
+    "bbh",
 ]
 
 
