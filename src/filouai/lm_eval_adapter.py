@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+import warnings
 
 import torch
 import torch.nn.functional as F
@@ -65,6 +66,7 @@ class FilouLMEval(TemplateLM):
             raise ValueError("This CUDA device does not support bfloat16")
         self.model.to(device=self._device, dtype=dtype_map[dtype]).eval()
         self.dtype_name = dtype
+        self._warned_context_truncation = False
 
         self.tokenizer = Tokenizer.from_file(str(self.tokenizer_path))
         vocab = self.tokenizer.get_vocab()
@@ -105,6 +107,14 @@ class FilouLMEval(TemplateLM):
             return 0.0, True
         if not context_ids:
             context_ids = [self.prefix_token_id]
+        if len(context_ids) >= self.max_length and not self._warned_context_truncation:
+            warnings.warn(
+                "Benchmark context reaches/exceeds FilouLM max_seq_len; left context is "
+                "slid/truncated, so few-shot prompts may not fully fit.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            self._warned_context_truncation = True
         all_ids = context_ids + continuation_ids
         target_start = len(context_ids)
         total_logprob = 0.0
@@ -190,6 +200,13 @@ class FilouLMEval(TemplateLM):
                 )
 
             encoded = self.tok_encode(context)
+            if len(encoded) > self.max_length and not self._warned_context_truncation:
+                warnings.warn(
+                    "Generation prompt exceeds FilouLM max_seq_len and will be left-truncated.",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+                self._warned_context_truncation = True
             if not encoded:
                 encoded = [self.prefix_token_id]
             encoded = encoded[-self.max_length:]
