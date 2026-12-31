@@ -1,0 +1,21 @@
+from scripts.evaluate_public import DEFAULT_TASKS, build_parser
+
+
+def test_public_suite_includes_english_and_french_benchmarks():
+    assert {
+        "mmlu", "gsm8k", "ifeval", "arc_challenge",
+        "hellaswag", "truthfulqa_mc2", "french_bench",
+        "belebele_fra_Latn",
+    }.issubset(set(DEFAULT_TASKS))
+
+
+def test_public_runner_defaults_to_native_filou_backend():
+    args = build_parser().parse_args(["--checkpoint", "runs/model.pt"])
+    assert args.backend == "filou"
+    assert args.limit is None
+    assert args.tasks == DEFAULT_TASKS
+
+
+def test_public_runner_accepts_integer_smoke_limit():
+    args = build_parser().parse_args(["--checkpoint", "model.pt", "--limit", "5"])
+    assert args.limit == 5.0
