@@ -65,7 +65,7 @@ def test_load_tasks_rejects_unknown_metric(tmp_path):
 def test_load_tasks_rejects_non_object_json(tmp_path):
     path = tmp_path / "not-object.jsonl"
     path.write_text('["not", "an", "object"]', encoding="utf-8")
-    with pytest.raises(ValueError, match="JSON object"):
+    with pytest.raises(TypeError, match="JSON object"):
         load_tasks(path)
 
 
