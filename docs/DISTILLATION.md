@@ -14,7 +14,7 @@ Create a JSONL file with one prompt per line:
 {"messages":[{"role":"system","content":"Réponds en français, avec précision."},{"role":"user","content":"Quelle différence entre TCP et UDP ?"}]}
 ```
 
-Use a broad, balanced, licensed prompt pool covering French and English, factual explanation, coding, mathematics, summarization, writing, reasoning, and multi-turn instruction following. Avoid private data, secrets, benchmark answer leakage, and prompts whose answers cannot legally be used for training.
+Start with the included bilingual seed pool (52 original prompts in `data/distillation_prompts_seed.jsonl`), then expand it into a broad, balanced, licensed prompt pool covering French and English, factual explanation, coding, mathematics, summarization, writing, reasoning, and multi-turn instruction following. Avoid private data, secrets, benchmark answer leakage, and prompts whose answers cannot legally be used for training.
 
 ## 2. Generate teacher demonstrations
 
@@ -66,7 +66,7 @@ python scripts/train.py \
   --init-from runs/pretrain/final.pt
 ```
 
-Create `configs/distill.yaml` from `configs/sft.yaml` and set:
+Use `configs/distill.yaml` for the GPU profile or `configs/distill_cpu.yaml` for the CPU profile. The selected config must match the base checkpoint architecture. Set the data paths to:
 - `data.train_bin: data/distillation/encoded/train.bin`
 - `data.val_bin: data/distillation/encoded/val.bin`
 - `data.train_labels_bin: data/distillation/encoded/train_labels.bin`
