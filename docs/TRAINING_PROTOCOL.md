@@ -60,7 +60,7 @@ Inspect token counts, document lengths, language/domain balance, duplicate rate 
 
 Use configs/pretrain_pilot.yaml only for the first pipeline and data-quality pilot:
 - 384 hidden dimension, 8 layers, 8 heads, 8,192 vocabulary, 1,024 context.
-- Micro-batch 2 × gradient accumulation 16 = 32,768 tokens per optimizer update.
+- Micro-batch 1 × gradient accumulation 32 = 32,768 tokens per optimizer update.
 - 1,000 updates process at most about 32.8 million input tokens (actual next-token targets are one token fewer per sequence).
 - Peak learning rate 3e-4, 50 warmup updates, cosine decay to 3e-5.
 - BF16 when supported, otherwise the trainer falls back to FP32.
