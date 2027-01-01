@@ -22,7 +22,7 @@ def test_curator_filters_duplicates_and_writes_report(tmp_path, monkeypatch):
                "This process helps evaluate corpus quality before the training stage. ") * 3
     near_fr = good_fr.replace("données propres", "données correctes")
     source = tmp_path / "raw.jsonl"
-    source.write_text("".join(json.dumps({"text": text}, ensure_ascii=False) + "\n"
+    source.write_text("".join(json.dumps({"text": text, "domain": "reference"}, ensure_ascii=False) + "\n"
                               for text in [good_fr, good_fr, good_en, near_fr, "short"])
                       , encoding="utf-8")
     output, report_path = tmp_path / "corpus.jsonl", tmp_path / "report.json"
@@ -37,6 +37,7 @@ def test_curator_filters_duplicates_and_writes_report(tmp_path, monkeypatch):
     assert {row["language"] for row in records} == {"fr", "en"}
     assert report["statistics"]["rejection_reasons"]["exact_duplicate"] == 1
     assert report["output"]["sha256"]
+    assert report["statistics"]["domains"] == {"reference": len(records)}
     assert report["split"]["train"]["documents"] + report["split"]["validation"]["documents"] == len(records)
     assert Path(report["split"]["train"]["path"]).is_file()
     assert Path(report["split"]["validation"]["path"]).is_file()
