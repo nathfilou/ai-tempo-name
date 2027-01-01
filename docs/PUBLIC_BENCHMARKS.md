@@ -71,6 +71,16 @@ python scripts/evaluate_public.py \
 
 Utiliser le même ensemble de tâches et les mêmes configurations de tâches. Pour un résultat reproductible, renseigner une révision immuable du modèle HF, conserver le rapport JSON, la version de lm-eval, le commit du dépôt FilouAI, les versions de datasets et les paramètres de génération. Les versions des tâches et du harness peuvent modifier les scores ; comparer des rapports issus de versions différentes avec prudence.
 
+Pour comparer deux exécutions, conserver le rapport JSON complet puis lancer :
+
+```bash
+python scripts/compare_public_benchmarks.py \
+  runs/public-benchmarks/baseline.json \
+  runs/public-benchmarks/candidate.json
+```
+
+Le premier rapport est la référence. L'outil refuse les comparaisons si la version de lm-eval, la liste des tâches, la limite, le nombre de few-shot ou la seed diffèrent. Il affiche les deltas par tâche et métrique ; il ne fusionne pas les scores de benchmarks différents en un score global artificiel.
+
 ## Code generation : HumanEval / MBPP
 
 HumanEval et MBPP ne font pas partie de la suite automatique par défaut. Leur score exécute du code généré par le modèle. Ce code doit être exécuté dans un conteneur ou une sandbox dédiée, sans secrets, sans réseau, avec des limites CPU/RAM/temps et un système de fichiers jetable. Le simple paramètre de confirmation du harness n'est **pas** une sandbox.
