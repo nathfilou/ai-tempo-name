@@ -8,12 +8,15 @@ import argparse
 import hashlib
 import json
 import math
+import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
 
 def load_records(path):
     records = []
+    seen = set()
+    duplicates_removed = 0
     with path.open(encoding="utf-8") as handle:
         for line_no, line in enumerate(handle, 1):
             if not line.strip():
@@ -26,8 +29,14 @@ def load_records(path):
                 raise ValueError(f"{path}:{line_no}: expected an object with string 'text'")
             if not record["text"].strip():
                 raise ValueError(f"{path}:{line_no}: empty text")
+            normalized = " ".join(unicodedata.normalize("NFKC", record["text"]).split()).casefold()
+            digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+            if digest in seen:
+                duplicates_removed += 1
+                continue
+            seen.add(digest)
             records.append(record)
-    return records
+    return records, duplicates_removed
 
 
 def parse_targets(value, available, label):
@@ -112,6 +121,8 @@ def main():
     parser.add_argument("--domain-target", default=None,
                         help="Optional domain proportions when --balance-domains is enabled")
     args = parser.parse_args()
+    if args.domain_target and not args.balance_domains:
+        parser.error("--domain-target requires --balance-domains")
     if args.max_docs < 0:
         parser.error("--max-docs cannot be negative")
     source = Path(args.input).resolve()
@@ -121,7 +132,7 @@ def main():
         raise FileNotFoundError(source)
     if len({source, output, report_path}) != 3:
         parser.error("input, output and report paths must be different")
-    records = load_records(source)
+    records, duplicates_removed = load_records(source)
     if not records:
         raise ValueError("Input corpus is empty")
 
@@ -203,7 +214,8 @@ def main():
             "output_domains": counts(selected, "domain"),
             "mean_quality_score_input": round(sum(map(quality_score, records)) / len(records), 5),
             "mean_quality_score_output": round(sum(map(quality_score, selected)) / len(selected), 5),
-            "documents_removed": len(records) - len(selected),
+            "documents_removed_by_selection": len(records) - len(selected),
+            "exact_duplicates_removed": duplicates_removed,
         },
         "limitations": [
             "Quality score is a heuristic ranking, not a measure of truth, usefulness or safety.",
