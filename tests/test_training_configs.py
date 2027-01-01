@@ -13,7 +13,7 @@ def load_config(name):
 def test_pretraining_pilot_is_a_bounded_smoke_run():
     config = load_config("pretrain_pilot.yaml")
     training = config["training"]
-    assert config["model"]["vocab_size"] == 8192
+    assert config["model"]["vocab_size"] == 16384
     assert config["model"]["max_seq_len"] == 1024
     assert training["max_steps"] == 1000
     assert training["batch_size"] * training["gradient_accumulation_steps"] == 32
@@ -58,8 +58,8 @@ def test_cpu_and_gpu_profiles_are_distinct_and_hardware_safe():
     for key in ("vocab_size", "max_seq_len", "dim", "n_layers", "n_heads", "n_kv_heads", "multiple_of", "tie_embeddings"):
         assert cpu["model"][key] == gpu["model"][key]
     assert cpu["model"]["max_seq_len"] == 1024
-    assert cpu["model"]["dim"] == 384
-    assert cpu["model"]["n_layers"] == 8
+    assert cpu["model"]["dim"] == 512
+    assert cpu["model"]["n_layers"] == 12
     assert cpu["model"]["gradient_checkpointing"] is True
     assert gpu["runtime"]["device"] == "cuda"
     assert gpu["training"]["batch_size"] == 1
