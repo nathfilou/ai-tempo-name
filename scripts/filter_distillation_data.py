@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 
-WORD_RE = re.compile(r"\\w+", re.UNICODE)
+WORD_RE = re.compile(r"\w+", re.UNICODE)
 
 
 def prompt_fingerprint(messages):
@@ -112,14 +112,14 @@ def main():
                 else:
                     seen_prompts.add(fingerprint)
             if reason is None:
-                accepted_handle.write(json.dumps(record, ensure_ascii=False) + "\\n")
+                accepted_handle.write(json.dumps(record, ensure_ascii=False) + "\n")
                 accepted_count += 1
                 counts["accepted"] += 1
             else:
                 rejected_handle.write(json.dumps(
                     {"line": line_number, "reason": reason, "record": record},
                     ensure_ascii=False,
-                ) + "\\n")
+                ) + "\n")
                 rejected_count += 1
                 counts[reason] += 1
 
@@ -136,7 +136,7 @@ def main():
         ],
     }
     outputs[2].write_text(
-        json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
