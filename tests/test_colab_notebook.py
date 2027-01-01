@@ -15,3 +15,4 @@ def test_colab_notebook_has_one_valid_python_cell():
     assert "gradient_checkpointing" in source
     assert "--resume" in source
     assert "experiment.json" in source
+    assert ".json" in source
