@@ -52,7 +52,8 @@ def test_optional_threshold_filters_but_default_only_annotates(tmp_path, monkeyp
     ])
     main()
     scored = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
-    assert len(scored) <= 2
+    assert len(scored) == 1
+    assert scored[0]["quality"]["semantic_quality_proxy"] >= 0.5
 
 
 def test_invalid_threshold_rejected(tmp_path, monkeypatch):
@@ -63,3 +64,10 @@ def test_invalid_threshold_rejected(tmp_path, monkeypatch):
     ])
     with pytest.raises(SystemExit):
         main()
+
+
+def test_repeated_phrase_pattern_is_flagged():
+    repeated = "the model learns language from data " * 12
+    result = score_document(repeated, "en")
+    assert result["semantic_quality_components"]["repetition_penalty"] == 0.0
+    assert "repeated_character_or_phrase_pattern" in result["semantic_quality_warnings"]
