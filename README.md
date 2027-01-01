@@ -65,6 +65,12 @@ python scripts/train.py --config configs/sft.yaml --out runs/sft --init-from run
 
 Only resume from a checkpoint whose model configuration exactly matches `configs/sft.yaml`. SFT improves instruction-following behavior; it does not replace large-scale pretraining or supply broad knowledge by itself.
 
+## Knowledge distillation
+
+A first sequence-level distillation pipeline is included: a Hugging Face teacher generates demonstrations, which are reviewed and then used to train the compact student with assistant-only SFT masking. Teacher and student tokenizers do not need to match for this response-distillation stage.
+
+See [docs/DISTILLATION.md](docs/DISTILLATION.md). Generate demonstrations with `scripts/generate_teacher_data.py`, prepare them with `scripts/prepare_sft_data.py`, then train the student from a compatible base checkpoint. Teacher generations must be quality-filtered; they are not guaranteed to be correct. This is response distillation, not logit-level KD.
+
 ## Research discipline
 
 - Reproduce reference methods from primary papers and official code before claiming a Marlin-style implementation.
