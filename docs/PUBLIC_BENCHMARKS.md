@@ -35,6 +35,61 @@ MMLU, GSM8K et IFEval reposent respectivement sur les jeux de données publics `
 
 Les tâches sont chargées depuis les définitions du harness installé. Les paramètres few-shot, les prompts et les fonctions de score restent ceux de ces définitions ; ne pas les remplacer silencieusement pour comparer avec des résultats publiés.
 
+## Modèles de référence compacts
+
+Les références sont listées dans [`configs/benchmark_baselines.json`](../configs/benchmark_baselines.json), avec leur révision Hugging Face immuable, taille approximative, licence et rôle.
+
+| Piste | Modèle | Taille | Usage |
+|---|---|---:|---|
+| Base | `Qwen/Qwen3-0.6B-Base` | 0,6 B | Référence principale multilingue, taille compacte |
+| Base | `HuggingFaceTB/SmolLM2-1.7B` | 1,7 B | Référence secondaire orientée anglais |
+| Instruct | `Qwen/Qwen3-0.6B` | 0,75 B | Référence principale après SFT/instruction tuning |
+| Instruct | `HuggingFaceTB/SmolLM2-1.7B-Instruct` | 1,7 B | Référence secondaire orientée anglais |
+
+Les pistes **base** et **instruct** ne doivent jamais être mélangées dans un classement. FilouLM pré-entraîné doit d'abord être comparé aux modèles base ; FilouGPT après SFT doit être comparé aux modèles instruct. SmolLM2 est principalement anglophone : ses scores français sont utiles comme diagnostic, mais Qwen3 est la référence multilingue la plus pertinente pour le français. Les révisions exactes et les licences sont enregistrées dans le fichier JSON ; ne pas remplacer les SHA par `main`.
+
+### Protocole conseillé pour la carte graphique 8 Go
+
+- Charger un seul modèle à la fois, batch size 1, précision FP16.
+- Démarrer par Qwen3-0.6B-Base, puis SmolLM2-1.7B.
+- Les poids BF16 occupent environ 1,2 Go pour Qwen3-0.6B-Base et 3,4 Go pour SmolLM2-1.7B ; la VRAM réelle nécessaire est supérieure à cause des activations et du cache KV.
+- Garder le même GPU, dtype, harness, liste de tâches, few-shot et seed pour toutes les comparaisons d'une piste.
+- Les résultats publiés par les fabricants ne sont pas directement comparables aux nôtres si le prompt, les shots, la version du benchmark ou le moteur d'évaluation diffèrent.
+
+Exemple de commande pour produire la référence Qwen3 base :
+
+```bash
+python scripts/evaluate_public.py \
+  --backend hf \
+  --model Qwen/Qwen3-0.6B-Base \
+  --model-revision da87bfb608c14b7cf20ba1ce41287e8de496c0cd \
+  --dtype fp16 --batch-size 1 \
+  --tasks mmlu gsm8k arc_challenge hellaswag truthfulqa_mc2 \
+    belebele_fra_Latn belebele_eng_Latn mgsm_direct_fr mgsm_direct_en \
+    hendrycks_math bbh \
+  --output runs/public-benchmarks/qwen3-0.6b-base.json
+```
+
+Évaluer FilouLM avec **exactement la même liste de tâches** puis comparer :
+
+```bash
+python scripts/evaluate_public.py \
+  --backend filou --checkpoint runs/pretrain/final.pt \
+  --tokenizer artifacts/tokenizer.json --dtype fp16 --batch-size 1 \
+  --tasks mmlu gsm8k arc_challenge hellaswag truthfulqa_mc2 \
+    belebele_fra_Latn belebele_eng_Latn mgsm_direct_fr mgsm_direct_en \
+    hendrycks_math bbh \
+  --output runs/public-benchmarks/filou-base.json
+
+python scripts/compare_public_benchmarks.py \
+  runs/public-benchmarks/qwen3-0.6b-base.json \
+  runs/public-benchmarks/filou-base.json
+```
+
+Pour la piste instruct, utiliser la même procédure avec `Qwen/Qwen3-0.6B` et les tâches instructionnelles (`ifeval`, `french_bench`, `belebele_fra_Latn`, `belebele_eng_Latn`, `mgsm_direct_fr`, `mgsm_direct_en`). Ne pas comparer une sortie base à une sortie instruct.
+
+Le comparateur lit maintenant le schéma réellement écrit par `evaluate_public.py`, y compris `backend` et `artifacts.tokenizer_sha256`. Il vérifie les empreintes des tokenizers uniquement entre checkpoints FilouLM ; un modèle HF utilise nécessairement son propre tokenizer.
+
 ## Évaluer FilouLM
 
 Après qu'un checkpoint et son tokenizer auront été entraînés :
