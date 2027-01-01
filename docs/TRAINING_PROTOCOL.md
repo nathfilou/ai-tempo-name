@@ -141,3 +141,9 @@ Promote a candidate only if it improves the predeclared target metric against it
 Run `scripts/balance_corpus.py` on the curated **training partition only**. Keep validation untouched to preserve a natural-distribution holdout. The default chooses the largest subset that can satisfy equal proportions across observed languages, using quality-ranked deterministic downsampling; no examples are duplicated. Custom language weights and optional joint language/domain balancing are available. Sparse strata can sharply reduce the retained corpus, so review the generated balance report and predeclare the target proportions.
 
 The ranking score uses simple metadata (alphabetic ratio, length saturation, repetition and heuristic language confidence). It is only a selection heuristic. It does not assess correctness, usefulness, safety, author diversity or licensing. Record the input/output hashes and report with every experiment. Do not treat a higher mean score as proof of a better training dataset.
+
+## Linguistic corpus quality annotation
+
+Optionally run `scripts/score_corpus_quality.py` on the training partition before balancing. It adds a deterministic linguistic quality proxy, component breakdown, warning flags and corpus report; annotation is the default and does not discard data. Only apply a score threshold after manual review. The downstream balancing ranker incorporates the proxy at 30% weight when available. Validation remains unchanged.
+
+This is not semantic understanding or factuality checking. The score is a weak proxy based on lexical diversity, function words, discourse connectors, sentence structure and repetition. Keep human sampling and source/license review mandatory.
