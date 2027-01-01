@@ -243,6 +243,8 @@ class FilouLM(nn.Module):
             # -100 marks prompt / non-assistant tokens during supervised fine-tuning.
             # PyTorch ignores them, so the model learns to generate answers rather
             # than imitate user and system messages.
+            if not torch.any(targets != -100):
+                raise ValueError("targets must contain at least one supervised token (not -100)")
             loss = F.cross_entropy(
                 logits.reshape(-1, logits.size(-1)),
                 targets.reshape(-1),
