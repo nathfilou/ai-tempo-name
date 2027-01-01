@@ -139,8 +139,13 @@ def main():
     languages = sorted({str(r.get("language", "unknown")).lower() for r in records})
     domains = sorted({str(r.get("domain", "unknown")).lower() for r in records})
     language_weights = parse_targets(args.language_target, languages, "language")
-    domain_weights = parse_targets(args.domain_target, domains, "domain") if args.domain_target else {
-        key: 1.0 / len(domains) for key in domains
+    selected_domains = sorted({
+        str(record.get("domain", "unknown")).lower()
+        for record in records
+        if str(record.get("language", "unknown")).lower() in language_weights
+    })
+    domain_weights = parse_targets(args.domain_target, selected_domains, "domain") if args.domain_target else {
+        key: 1.0 / len(selected_domains) for key in selected_domains
     }
 
     groups = defaultdict(list)
@@ -159,6 +164,13 @@ def main():
     active_groups = {key: items for key, items in groups.items() if key in weights}
     if not active_groups:
         raise ValueError("No documents match the requested balance targets")
+    missing_strata = set(weights) - set(active_groups)
+    if missing_strata:
+        raise ValueError(
+            "Requested balance contains empty strata: "
+            + ", ".join(map(str, sorted(missing_strata, key=str)))
+            + ". Collect more examples or adjust the targets."
+        )
     if args.max_docs:
         total = min(args.max_docs, len(records))
     else:
