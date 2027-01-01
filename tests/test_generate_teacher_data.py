@@ -1,6 +1,4 @@
 import json
-from types import SimpleNamespace
-
 import pytest
 
 from scripts.generate_teacher_data import generate_ollama_answer, read_prompts
