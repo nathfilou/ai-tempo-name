@@ -43,7 +43,7 @@ def test_custom_targets_and_domain_balancing(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", [
         "balance_corpus.py", "--input", str(source), "--output", str(output),
         "--language-target", "fr=0.6,en=0.4",
-        "--domain-target", "code=0.5,science=0.5", "--max-docs", "40",
+        "--balance-domains", "--domain-target", "code=0.5,science=0.5", "--max-docs", "40",
     ])
     main()
     report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -76,9 +76,11 @@ def test_quality_ranking_prefers_substantive_non_repetitive_text(tmp_path, monke
     source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     monkeypatch.setattr("sys.argv", [
         "balance_corpus.py", "--input", str(source), "--output", str(output),
+        "--report", str(report_path), "--max-docs", "2",
     ])
     main()
     selected = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
+    assert len(selected) == 2
     assert all(row["quality"]["alpha_ratio"] == 1.0 for row in selected)
 
 
