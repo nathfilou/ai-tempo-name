@@ -32,4 +32,4 @@ jobs:
       - name: Run tests
         run: python -m pytest
       - name: Check style
-        run: python -m ruff check .
+        run: python -m ruff check . --select E,F
