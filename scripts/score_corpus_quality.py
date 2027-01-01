@@ -7,7 +7,6 @@ meaning. By default it annotates every input row; an optional threshold filters 
 import argparse
 import hashlib
 import json
-import math
 import re
 import statistics
 from collections import Counter, defaultdict
