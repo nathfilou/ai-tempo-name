@@ -65,21 +65,48 @@ def main():
     dtype = np.uint32 if model_cfg.vocab_size > 65535 else np.uint16
     train = np.memmap(train_path, dtype=dtype, mode="r")
     val = np.memmap(val_path, dtype=dtype, mode="r")
+    # Optional assistant-only SFT labels. -100 means "do not train on this token".
+    train_labels = val_labels = None
+    if dc.get("train_labels_bin") or dc.get("val_labels_bin"):
+        if not dc.get("train_labels_bin") or not dc.get("val_labels_bin"):
+            raise ValueError("Both train_labels_bin and val_labels_bin must be configured.")
+        train_labels = np.memmap(dc["train_labels_bin"], dtype=np.int32, mode="r")
+        val_labels = np.memmap(dc["val_labels_bin"], dtype=np.int32, mode="r")
+        if len(train_labels) != len(train) or len(val_labels) != len(val):
+            raise ValueError("SFT token and label files must have matching lengths.")
     seq = model_cfg.max_seq_len
     if len(train) <= seq + 1 or len(val) <= seq + 1:
         raise ValueError("Both splits need more than max_seq_len + 1 tokens.")
     if int(train.max()) >= model_cfg.vocab_size or int(val.max()) >= model_cfg.vocab_size:
         raise ValueError("Dataset contains token IDs outside model vocab_size.")
 
-    def batch(source):
-        starts = torch.randint(0, len(source) - seq, (batch_size,))
+    def batch(source, labels=None):
+        if labels is None:
+            starts = torch.randint(0, len(source) - seq, (batch_size,)).tolist()
+        else:
+            # Select windows containing at least one assistant target. This avoids
+            # wasting updates on windows made entirely of masked user/system text.
+            supervised = np.flatnonzero(labels[1:] != -100) + 1
+            if supervised.size == 0:
+                raise ValueError("SFT split contains no supervised assistant tokens.")
+            starts = []
+            for _ in range(batch_size):
+                position = int(supervised[np.random.randint(0, supervised.size)])
+                low = max(0, position - seq)
+                high = min(position - 1, len(source) - seq - 1)
+                if high < low:
+                    start = max(0, min(position - 1, len(source) - seq - 1))
+                else:
+                    start = int(np.random.randint(low, high + 1))
+                starts.append(start)
         x = torch.stack([
-            torch.from_numpy(np.array(source[int(s):int(s) + seq], dtype=np.int64))
-            for s in starts
+            torch.from_numpy(np.array(source[int(start):int(start) + seq], dtype=np.int64))
+            for start in starts
         ])
+        y_source = source if labels is None else labels
         y = torch.stack([
-            torch.from_numpy(np.array(source[int(s) + 1:int(s) + seq + 1], dtype=np.int64))
-            for s in starts
+            torch.from_numpy(np.array(y_source[int(start) + 1:int(start) + seq + 1], dtype=np.int64))
+            for start in starts
         ])
         return x.to(device, non_blocking=True), y.to(device, non_blocking=True)
 
@@ -170,7 +197,7 @@ def main():
         total_loss = 0.0
         step_start = time.perf_counter()
         for _ in range(accumulation):
-            inputs, targets = batch(train)
+            inputs, targets = batch(train, train_labels)
             with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
                 _, loss = model(inputs, targets)
                 scaled_loss = loss / accumulation
@@ -200,7 +227,7 @@ def main():
             losses = []
             with torch.inference_mode():
                 for _ in range(eval_batches):
-                    inputs, targets = batch(val)
+                    inputs, targets = batch(val, val_labels)
                     with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
                         _, val_loss = model(inputs, targets)
                     losses.append(val_loss.float().item())
