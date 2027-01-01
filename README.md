@@ -69,7 +69,7 @@ Only resume from a checkpoint whose model configuration exactly matches `configs
 
 A first sequence-level distillation pipeline is included: a Hugging Face teacher generates demonstrations, which are reviewed and then used to train the compact student with assistant-only SFT masking. Teacher and student tokenizers do not need to match for this response-distillation stage.
 
-See [docs/DISTILLATION.md](docs/DISTILLATION.md). Generate demonstrations with `scripts/generate_teacher_data.py`, prepare them with `scripts/prepare_sft_data.py`, then train the student from a compatible base checkpoint. Teacher generations must be quality-filtered; they are not guaranteed to be correct. An optional FilouLM-to-FilouLM token-level KL mode is also available with `--teacher-checkpoint`, `--kd-alpha`, and `--kd-temperature`. It requires the exact same tokenizer and token-ID mapping on teacher and student; equal vocabulary sizes alone are not sufficient. See [docs/DISTILLATION.md](docs/DISTILLATION.md) for both workflows.
+See [docs/DISTILLATION.md](docs/DISTILLATION.md). Generate demonstrations with `scripts/generate_teacher_data.py`, prepare them with `scripts/prepare_sft_data.py`, then train the student from a compatible base checkpoint. Teacher generations must be quality-filtered; they are not guaranteed to be correct. An optional FilouLM-to-FilouLM token-level KL mode is also available with `--teacher-checkpoint`, `--kd-alpha`, and `--kd-temperature`. It requires an identical tokenizer fingerprint. The default `--kd-top-k 64` compresses teacher distributions to top-k tokens plus a tail bucket to reduce peak VRAM; `--kd-top-k 0` selects full-vocabulary KL. See [docs/DISTILLATION.md](docs/DISTILLATION.md) for both workflows.
 
 ## Research discipline
 
