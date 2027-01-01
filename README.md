@@ -85,7 +85,7 @@ python scripts/generate.py --checkpoint runs/sft/final.pt --prompt "Explique les
 ## Controlled training protocol
 
 Hardware-specific training profiles are available:
-- CPU: `configs/pretrain_cpu.yaml` (same 384-dimension, 8-layer, 1024-token model capacity as GPU; FP32, gradient checkpointing, MKL-DNN and configurable CPU threads).
+- CPU: `configs/pretrain_cpu.yaml` (same 512-dimension, 12-layer, 16,384-vocabulary, 1024-token model capacity as GPU; FP32, gradient checkpointing, MKL-DNN and configurable CPU threads).
 - CUDA GPU: `configs/pretrain_gpu.yaml` (larger context/model, BF16 when supported, gradient checkpointing and micro-batch 1 for an ~8 GB card).
 - Select explicitly with `python scripts/train.py --config configs/pretrain_cpu.yaml` or `--config configs/pretrain_gpu.yaml`. The GPU profile fails clearly if CUDA is unavailable; `--device auto` remains available to override config selection.
 - Batch extraction uses vectorized NumPy memmap gathers to reduce Python overhead. The two profiles share model code and tokenizer/data format, but have different resource budgets.
