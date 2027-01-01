@@ -14,7 +14,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 WORD_RE = re.compile(r"[a-zà-öø-ÿ]+", re.IGNORECASE)
-TOKEN_RE = re.compile(r"\w+", re.UNICODE)
+
 FR_WORDS = set("le la les un une des du de et est sont dans pour avec pas que qui "
                "sur au aux ce cette ces je tu il elle nous vous ils elles mais donc "
                "comme par plus ou en se".split())
