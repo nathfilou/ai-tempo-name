@@ -135,3 +135,9 @@ Preserve:
 ## 10. Promotion rule
 
 Promote a candidate only if it improves the predeclared target metric against its paired control without unacceptable regressions in French, English, factuality, safety, latency, memory or stability. Use confidence intervals or repeated seeds where feasible. If evidence is inconclusive, keep the simpler baseline.
+
+## Corpus balance and selection
+
+Run `scripts/balance_corpus.py` on the curated **training partition only**. Keep validation untouched to preserve a natural-distribution holdout. The default chooses the largest subset that can satisfy equal proportions across observed languages, using quality-ranked deterministic downsampling; no examples are duplicated. Custom language weights and optional joint language/domain balancing are available. Sparse strata can sharply reduce the retained corpus, so review the generated balance report and predeclare the target proportions.
+
+The ranking score uses simple metadata (alphabetic ratio, length saturation, repetition and heuristic language confidence). It is only a selection heuristic. It does not assess correctness, usefulness, safety, author diversity or licensing. Record the input/output hashes and report with every experiment. Do not treat a higher mean score as proof of a better training dataset.
