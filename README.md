@@ -81,7 +81,7 @@ The first pretraining and distillation experiment configs are now separated:
 - [configs/distill.yaml](configs/distill.yaml): conservative response-distillation SFT schedule.
 - [docs/TRAINING_PROTOCOL.md](docs/TRAINING_PROTOCOL.md): data admission, leakage prevention, training gates, ablations and required experiment records.
 
-Do not start a long run until the corpus provenance, training rights, source-level split and tokenizer are checked. The current generic data preparation script randomly splits documents and does not yet support an externally fixed split manifest or near-deduplication. The pilot is explicitly a pipeline check, not evidence of assistant quality.
+Do not start a long run until corpus provenance, training rights, source-level split and tokenizer are checked. prepare_data.py supports explicit --train-input and --val-input files, rejects exact normalized duplicates across those partitions, and writes a SHA-256 provenance/integrity manifest beside the token streams. Exact deduplication is not near-deduplication, and the manifest does not replace licensing review or a full source-level audit. The legacy --input seeded split remains available for pilots. The pilot is a pipeline check, not evidence of assistant quality.
 
 ## Knowledge distillation
 
