@@ -81,7 +81,7 @@ The first pretraining and distillation experiment configs are now separated:
 - [configs/distill.yaml](configs/distill.yaml): conservative response-distillation SFT schedule.
 - [docs/TRAINING_PROTOCOL.md](docs/TRAINING_PROTOCOL.md): data admission, leakage prevention, training gates, ablations and required experiment records.
 
-Do not start a long run until corpus provenance, training rights, source-level split and tokenizer are checked. prepare_data.py supports explicit --train-input and --val-input files, rejects exact normalized duplicates across those partitions, and writes a SHA-256 provenance/integrity manifest beside the token streams. Exact deduplication is not near-deduplication, and the manifest does not replace licensing review or a full source-level audit. The legacy --input seeded split remains available for pilots. The pilot is a pipeline check, not evidence of assistant quality.
+Do not start a long run until corpus provenance, training rights, source-level split and tokenizer are checked. `scripts/curate_corpus.py` filters candidate documents, heuristically labels French/English, removes exact and approximate near-duplicates, and writes deterministic per-document train/validation JSONL plus a report. `scripts/train_tokenizer.py` reads JSONL `text` fields; fit it on the train file only. `scripts/prepare_data.py` then encodes explicit partitions, rejects exact normalized cross-split duplicates, and writes SHA-256 integrity manifests. Language detection and SimHash are approximate; none of these tools verifies licensing or replaces manual review. The pilot is a pipeline check, not evidence of assistant quality.
 
 ## Knowledge distillation
 
