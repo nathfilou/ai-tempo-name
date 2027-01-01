@@ -68,7 +68,7 @@ def build_parser():
     parser.add_argument("--limit", type=float, default=None,
                         help="Development smoke test only; omit for full official splits")
     parser.add_argument("--fewshot", type=int, default=None,
-                        help="Override task few-shot count; preserves official task configs by default")
+                        help="Override few-shot count; default uses task configs")
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--seed", type=int, default=1234)
     parser.add_argument("--output", default="runs/public-benchmarks/results.json")
