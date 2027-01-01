@@ -27,10 +27,6 @@ EN_CONNECTORS = {
 }
 FR_FUNCTION = set("le la les un une des du de et est sont dans pour avec pas que qui sur au aux ce cette ces je tu il elle nous vous ils elles mais donc comme par plus ou en se".split())
 EN_FUNCTION = set("the a an and is are in for with not that which on to of from this these i you he she we they but as by be was were it".split())
-BAD_PATTERNS = [
-    re.compile(r"(.)\1{5,}", re.IGNORECASE),
-    re.compile(r"(?:\b\w+\b[\s,;:]*){1,3}(?:\b\w+\b[\s,;:]*){8,}", re.IGNORECASE),
-]
 
 
 def clamp(value):
@@ -61,7 +57,10 @@ def score_document(text, language):
     endings = sum(bool(re.search(r"[.!?…][\"'»)]*$", s)) for s in sentences) / max(1, len(sentences))
     paragraph_count = len([p for p in re.split(r"\n\s*\n", text) if p.strip()])
     structure = clamp((endings * 0.7) + (min(paragraph_count, 4) / 4 * 0.3))
-    repetition_penalty = 1.0 if not any(pattern.search(text) for pattern in BAD_PATTERNS) else 0.0
+    fourgrams = Counter(tuple(words[i:i + 4]) for i in range(max(0, len(words) - 3)))
+    repeated_phrase = any(count >= 3 for count in fourgrams.values())
+    repeated_chars = bool(re.search(r"(.)\\1{5,}", text, re.IGNORECASE))
+    repetition_penalty = 0.0 if repeated_phrase or repeated_chars else 1.0
     # Short one-sentence snippets cannot earn a high score on structure alone.
     multi_sentence = clamp(len(sentences) / 4.0)
     score = (
