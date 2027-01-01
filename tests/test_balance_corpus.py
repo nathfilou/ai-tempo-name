@@ -22,7 +22,6 @@ def test_default_language_balancing_downsamples_majority(tmp_path, monkeypatch):
     source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     monkeypatch.setattr("sys.argv", [
         "balance_corpus.py", "--input", str(source), "--output", str(output), "--report", str(report_path),
-        "--report", str(report_path),
     ])
     main()
     selected = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
@@ -43,7 +42,6 @@ def test_custom_targets_and_domain_balancing(tmp_path, monkeypatch):
     source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     monkeypatch.setattr("sys.argv", [
         "balance_corpus.py", "--input", str(source), "--output", str(output),
-        "--report", str(report_path), "--balance-domains",
         "--language-target", "fr=0.6,en=0.4",
         "--domain-target", "code=0.5,science=0.5", "--max-docs", "40",
     ])
@@ -75,10 +73,9 @@ def test_quality_ranking_prefers_substantive_non_repetitive_text(tmp_path, monke
     rows = [weak, strong, dict(weak, text="another weak document"),
             dict(strong, text="another strong document")]
     source, output, report_path = tmp_path / "in.jsonl", tmp_path / "out.jsonl", tmp_path / "report.json"
-    source.write_text("".join(json.dumps(row) + "\\n" for row in rows), encoding="utf-8")
+    source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     monkeypatch.setattr("sys.argv", [
         "balance_corpus.py", "--input", str(source), "--output", str(output),
-        "--report", str(report_path), "--max-docs", "2",
     ])
     main()
     selected = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
