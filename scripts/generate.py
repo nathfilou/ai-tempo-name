@@ -12,6 +12,10 @@ def main():
     p.add_argument("--checkpoint", required=True)
     p.add_argument("--tokenizer", default="artifacts/tokenizer.json")
     p.add_argument("--prompt", required=True)
+    p.add_argument(
+        "--chat", action="store_true",
+        help="Wrap the prompt in the same User/Assistant format used by SFT data",
+    )
     p.add_argument("--tokens", type=int, default=120)
     p.add_argument("--temperature", type=float, default=0.8)
     p.add_argument("--top-k", type=int, default=40)
@@ -25,7 +29,16 @@ def main():
     model.load_state_dict(state["model"])
     model.eval()
     tokenizer = Tokenizer.from_file(args.tokenizer)
-    prompt_ids = tokenizer.encode(args.prompt).ids
+    if args.chat:
+        bos_id = tokenizer.token_to_id("[BOS]")
+        if bos_id is None:
+            raise ValueError("Chat mode requires a tokenizer with a [BOS] token")
+        chat_prompt = f"\nUser: {args.prompt}\nAssistant: "
+        prompt_ids = [bos_id] + tokenizer.encode(
+            chat_prompt, add_special_tokens=False
+        ).ids
+    else:
+        prompt_ids = tokenizer.encode(args.prompt).ids
     if not prompt_ids:
         raise ValueError("Prompt produced no tokens")
     x = torch.tensor([prompt_ids], dtype=torch.long, device=device)
