@@ -1,6 +1,5 @@
 """Run text generation from a FilouLM checkpoint."""
 import argparse
-import os
 
 import torch
 from tokenizers import Tokenizer
@@ -91,7 +90,7 @@ def main():
         bos_id = tokenizer.token_to_id("[BOS]")
         if bos_id is None:
             raise ValueError("Chat mode requires a tokenizer with a [BOS] token")
-        chat_prompt = f"\\nUser: {args.prompt}\\nAssistant: "
+        "chat_prompt = f"\nUser: {args.prompt}\nAssistant: "
         prompt_ids = [bos_id] + tokenizer.encode(
             chat_prompt, add_special_tokens=False
         ).ids
