@@ -42,8 +42,15 @@ For an interrupted run, add `--resume`; existing prompt hashes are skipped. The 
 Use the student's tokenizer and the existing SFT data preparation:
 
 ```bash
-python scripts/prepare_sft_data.py \
+python scripts/filter_distillation_data.py \
   --input data/distillation/teacher.jsonl \
+  --accepted data/distillation/teacher_reviewed.jsonl \
+  --rejected data/distillation/teacher_rejected.jsonl \
+  --report data/distillation/filter_report.json
+
+# After manually reviewing teacher_reviewed.jsonl:
+python scripts/prepare_sft_data.py \
+  --input data/distillation/teacher_reviewed.jsonl \
   --tokenizer artifacts/tokenizer.json \
   --output-dir data/distillation/encoded
 ```
