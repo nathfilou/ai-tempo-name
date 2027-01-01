@@ -18,7 +18,20 @@ Start with the included bilingual seed pool (52 original prompts in `data/distil
 
 ## 2. Generate teacher demonstrations
 
-Install the optional teacher runtime:
+For a local Ollama model, no Transformers installation is needed. Make sure Ollama is running and the model is already available locally:
+
+```bash
+python scripts/generate_teacher_data.py \
+  --backend ollama \
+  --teacher YOUR_OLLAMA_MODEL_TAG \
+  --prompts data/distillation_prompts_seed.jsonl \
+  --out data/distillation/teacher.jsonl \
+  --max-new-tokens 512
+```
+
+The Ollama backend calls the local `/api/chat` endpoint, saves each completed response immediately, and supports `--resume`. Use a general instruction model for the broad prompt pool; a coder model is best reserved for coding-focused prompts.
+
+For Hugging Face teachers, install the optional runtime:
 
 ```bash
 pip install "transformers>=4.45" accelerate
