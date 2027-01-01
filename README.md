@@ -32,7 +32,7 @@ python scripts/train.py --config configs/tiny.yaml --out runs/tiny
 python scripts/generate.py --checkpoint runs/tiny/final.pt --prompt "Bonjour"
 ```
 
-A ready-to-open Colab notebook is at [notebooks/01_train_filou_colab.ipynb](notebooks/01_train_filou_colab.ipynb). Do not launch training until the data, baseline and evaluation protocol are ready. Do not commit datasets or model weights to Git.
+A ready-to-open **single-code-cell Colab notebook** is at [notebooks/01_train_filou_colab.ipynb](notebooks/01_train_filou_colab.ipynb). It checks the GPU, imports `.txt`/`.jsonl` corpora, curates and splits documents, freezes the tokenizer in Google Drive, prepares the token streams, runs a cautious GPU pilot, saves checkpoints to Drive and resumes from the latest checkpoint after an interruption. Set the Colab runtime to GPU before running it. The notebook requires your own licensed corpus; it does not download a hidden training dataset or turn a tiny corpus into a capable assistant. Do not launch a long run until the data, baseline and evaluation protocol are ready. Do not commit datasets or model weights to Git.
 
 ## Evaluation
 
