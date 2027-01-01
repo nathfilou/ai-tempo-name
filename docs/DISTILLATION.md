@@ -28,7 +28,7 @@ Choose a teacher model that your available GPU/CPU can actually load. Then run:
 
 ```bash
 python scripts/generate_teacher_data.py \
-  --prompts data/raw/distillation_prompts.jsonl \
+  --prompts data/distillation_prompts_seed.jsonl \
   --teacher YOUR_TEACHER_MODEL_ID \
   --out data/distillation/teacher.jsonl \
   --max-new-tokens 512 \
@@ -44,13 +44,13 @@ Use the student's tokenizer and the existing SFT data preparation:
 ```bash
 python scripts/filter_distillation_data.py \
   --input data/distillation/teacher.jsonl \
-  --accepted data/distillation/teacher_reviewed.jsonl \
+  --accepted data/distillation/teacher_candidates.jsonl \
   --rejected data/distillation/teacher_rejected.jsonl \
   --report data/distillation/filter_report.json
 
 # After manually reviewing teacher_reviewed.jsonl:
 python scripts/prepare_sft_data.py \
-  --input data/distillation/teacher_reviewed.jsonl \
+  --input data/distillation/teacher_candidates.jsonl \
   --tokenizer artifacts/tokenizer.json \
   --output-dir data/distillation/encoded
 ```
