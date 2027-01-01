@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import platform
+import re
 from importlib.metadata import version
 from pathlib import Path
 
@@ -45,7 +46,7 @@ def build_parser():
     parser.add_argument("--checkpoint", help="Native FilouLM checkpoint")
     parser.add_argument("--tokenizer", default="artifacts/tokenizer.json")
     parser.add_argument("--model", help="Hugging Face model ID/path for --backend hf")
-    parser.add_argument("--model-revision", default="main", help="Immutable Hub commit recommended for HF baselines")
+    parser.add_argument("--model-revision", default=None, help="Required immutable 40-character Hub commit for reproducible HF baselines")
     parser.add_argument("--device", default=None)
     parser.add_argument("--dtype", choices=("auto", "fp32", "fp16", "bf16"), default="auto")
     parser.add_argument("--tasks", nargs="+", default=DEFAULT_TASKS)
@@ -71,6 +72,12 @@ def main():
         raise SystemExit("--checkpoint is required for --backend filou")
     if args.backend == "hf" and not args.model:
         raise SystemExit("--model is required for --backend hf")
+    if args.backend == "hf" and not Path(args.model).exists():
+        if not args.model_revision or not re.fullmatch(r"[0-9a-fA-F]{40}", args.model_revision):
+            raise SystemExit(
+                "--model-revision must be an immutable 40-character Hub commit SHA "
+                "when --model is a Hub model ID. See configs/benchmark_baselines.json."
+            )
     if any("humaneval" in task.lower() or "mbpp" in task.lower() for task in args.tasks):
         if not args.allow_unsafe_code:
             raise SystemExit(
@@ -112,7 +119,11 @@ def main():
             trust_remote_code=False,
             batch_size=args.batch_size,
         )
-        model_artifacts = {"model_id": args.model, "revision": args.model_revision, "dtype": hf_dtype}
+        model_artifacts = {
+            "model_id": args.model,
+            "revision": args.model_revision,
+            "dtype": hf_dtype,
+        }
 
     results = simple_evaluate(
         model=model,
@@ -137,6 +148,9 @@ def main():
         "python_version": platform.python_version(),
         "pytorch_version": torch.__version__,
         "cuda_version": torch.version.cuda,
+        "device": str(model._device) if args.backend == "filou" else (
+            args.device or ("cuda" if torch.cuda.is_available() else "cpu")
+        ),
         "backend": args.backend,
         "artifacts": model_artifacts,
         "tasks": args.tasks,
