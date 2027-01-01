@@ -105,7 +105,6 @@ def main():
             )
 
     try:
-        import lm_eval
         from lm_eval import simple_evaluate
     except ImportError as exc:
         raise SystemExit(
