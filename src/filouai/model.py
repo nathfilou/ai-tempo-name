@@ -282,19 +282,19 @@ class FilouLM(nn.Module):
             logits, _, cache = self(context_ids, use_cache=True)
             for step in range(max_new_tokens):
                 next_logits = logits[:, -1, :]
+                if repetition_penalty != 1.0:
+                    seen = torch.zeros_like(next_logits, dtype=torch.bool)
+                    seen.scatter_(1, context_ids, True)
+                    penalized = torch.where(
+                        next_logits < 0,
+                        next_logits * repetition_penalty,
+                        next_logits / repetition_penalty,
+                    )
+                    next_logits = torch.where(seen, penalized, next_logits)
                 if temperature == 0:
                     next_id = next_logits.argmax(dim=-1, keepdim=True)
                 else:
                     next_logits = next_logits / temperature
-                    if repetition_penalty != 1.0:
-                        seen = torch.zeros_like(next_logits, dtype=torch.bool)
-                        seen.scatter_(1, context_ids, True)
-                        penalized = torch.where(
-                            next_logits < 0,
-                            next_logits * repetition_penalty,
-                            next_logits / repetition_penalty,
-                        )
-                        next_logits = torch.where(seen, penalized, next_logits)
                     if top_k:
                         k = min(int(top_k), next_logits.size(-1))
                         threshold = torch.topk(next_logits, k, dim=-1).values[:, -1, None]
