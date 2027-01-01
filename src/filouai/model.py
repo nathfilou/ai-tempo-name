@@ -365,3 +365,48 @@ def distillation_topk_kl_loss(student_logits, teacher_logits, temperature=2.0, t
     else:
         loss = per_token.mean()
     return loss * (temperature ** 2)
+
+
+def compress_teacher_logits(teacher_logits, temperature=2.0, top_k=64):
+    """Compress teacher logits to top-k IDs/log-probabilities and one tail mass."""
+    if teacher_logits.ndim != 3:
+        raise ValueError("teacher logits must have shape [batch, sequence, vocabulary]")
+    if not math.isfinite(temperature) or temperature <= 0:
+        raise ValueError("temperature must be finite and positive")
+    vocab_size = teacher_logits.size(-1)
+    if not isinstance(top_k, int) or not 1 <= top_k < vocab_size:
+        raise ValueError(f"top_k must be an integer in [1, {vocab_size - 1}]")
+    with torch.no_grad():
+        scaled = teacher_logits.float() / temperature
+        values, ids = torch.topk(scaled, k=top_k, dim=-1)
+        log_probs = values - torch.logsumexp(scaled, dim=-1, keepdim=True)
+        probs = log_probs.exp()
+        tail = (1.0 - probs.sum(dim=-1)).clamp_min(1e-8)
+    return ids, log_probs, tail
+
+
+def distillation_topk_kl_from_targets(student_logits, teacher_targets, temperature=2.0, mask=None):
+    """KL approximation from compressed teacher top-k targets and an aggregate tail."""
+    ids, teacher_log_probs, teacher_tail = teacher_targets
+    if student_logits.ndim != 3 or ids.shape != teacher_log_probs.shape:
+        raise ValueError("invalid student logits or compressed teacher target shapes")
+    if ids.shape[:2] != student_logits.shape[:2] or ids.device != student_logits.device:
+        raise ValueError("teacher targets must match student batch/sequence and device")
+    if not math.isfinite(temperature) or temperature <= 0:
+        raise ValueError("temperature must be finite and positive")
+    student_log_probs = F.log_softmax(student_logits.float() / temperature, dim=-1)
+    selected_log_probs = student_log_probs.gather(-1, ids)
+    teacher_probs = teacher_log_probs.exp()
+    student_tail = (1.0 - selected_log_probs.exp().sum(dim=-1)).clamp_min(1e-8)
+    per_token = (teacher_probs * (teacher_log_probs - selected_log_probs)).sum(-1)
+    per_token += teacher_tail * (teacher_tail.log() - student_tail.log())
+    if mask is not None:
+        if mask.shape != per_token.shape:
+            raise ValueError("distillation mask must match [batch, sequence]")
+        weights = mask.to(device=per_token.device, dtype=per_token.dtype)
+        if not torch.any(weights > 0):
+            raise ValueError("distillation mask must select at least one token")
+        loss = (per_token * weights).sum() / weights.sum().clamp_min(1)
+    else:
+        loss = per_token.mean()
+    return loss * (temperature ** 2)
