@@ -22,12 +22,16 @@ def load_ratings(path):
             if not isinstance(row, dict) or not isinstance(row.get("text"), str):
                 raise ValueError(f"{path}:{line_no}: expected an object with string 'text'")
             human = row.get("human_quality")
+            # A merged review file contains the full corpus; only a subset is rated.
+            # Unrated rows are intentionally excluded from calibration statistics.
+            if human is None:
+                continue
             quality = row.get("quality")
             proxy = quality.get("semantic_quality_proxy") if isinstance(quality, dict) else None
-            if human is None or proxy is None:
+            if proxy is None:
                 raise ValueError(
-                    f"{path}:{line_no}: both human_quality and "
-                    "quality.semantic_quality_proxy are required"
+                    f"{path}:{line_no}: rated rows require "
+                    "quality.semantic_quality_proxy"
                 )
             try:
                 human, proxy = float(human), float(proxy)
@@ -39,9 +43,10 @@ def load_ratings(path):
                 raise ValueError(
                     f"{path}:{line_no}: semantic_quality_proxy must be between 0 and 1"
                 )
-            identity = row.get("review_id") or hashlib.sha256(
-                row["text"].encode("utf-8")
-            ).hexdigest()
+            text_hash = hashlib.sha256(row["text"].encode("utf-8")).hexdigest()
+            identity = row.get("review_id") or text_hash[:16]
+            if identity != text_hash[:16]:
+                raise ValueError(f"{path}:{line_no}: review_id does not match text")
             if identity in seen:
                 raise ValueError(f"{path}:{line_no}: duplicate review_id/text")
             seen.add(identity)

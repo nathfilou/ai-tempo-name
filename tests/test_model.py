@@ -283,3 +283,22 @@ def test_compress_teacher_logits_rejects_invalid_topk(top_k):
 
     with pytest.raises(ValueError, match="top_k"):
         compress_teacher_logits(torch.randn(1, 2, 32), top_k=top_k)
+
+
+
+@pytest.mark.parametrize("top_k", [-1, 1.5, "4"])
+def test_generation_rejects_invalid_top_k(top_k):
+    model = FilouLM(small_config()).eval()
+    tokens = torch.randint(0, model.config.vocab_size, (1, 4))
+    with pytest.raises(ValueError, match="top_k"):
+        model.generate(tokens, max_new_tokens=1, top_k=top_k)
+
+
+def test_generation_returns_prompt_plus_generated_tokens_without_mutating_prompt():
+    model = FilouLM(small_config()).eval()
+    prompt = torch.randint(0, model.config.vocab_size, (2, 5))
+    original = prompt.clone()
+    result = model.generate(prompt, max_new_tokens=3, temperature=0)
+    assert result.shape == (2, 8)
+    assert torch.equal(prompt, original)
+    assert torch.equal(result[:, :5], original)

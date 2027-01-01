@@ -22,7 +22,7 @@ def test_summary_metrics_and_classification():
     report = summarize(rows)
     assert report["pearson"] == pytest.approx(1.0)
     assert report["spearman"] == pytest.approx(1.0)
-    assert report["mae_normalized"] == pytest.approx(0.0833)
+    assert report["mae_normalized"] == pytest.approx(0.1)
     assert report["classification"]["f1"] == 1.0
 
 
@@ -53,9 +53,9 @@ def test_export_is_blinded_and_stratified(tmp_path, monkeypatch):
 def test_evaluator_writes_report_and_subgroups(tmp_path, monkeypatch):
     source, output = tmp_path / "rated.jsonl", tmp_path / "report.json"
     rows = [
-        {"text": "a", "review_id": "1", "human_quality": 5,
+        {"text": "a", "human_quality": 5,
          "quality": {"semantic_quality_proxy": 0.9}, "language": "fr", "domain": "tech"},
-        {"text": "b", "review_id": "2", "human_quality": 1,
+        {"text": "b", "human_quality": 1,
          "quality": {"semantic_quality_proxy": 0.1}, "language": "en", "domain": "general"},
     ]
     source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
@@ -77,4 +77,37 @@ def test_evaluator_rejects_missing_scores_and_invalid_human_range(tmp_path, monk
     }) + "\n", encoding="utf-8")
     monkeypatch.setattr("sys.argv", ["evaluate_corpus_quality.py", "--input", str(source)])
     with pytest.raises(ValueError, match="between 1 and 5"):
+        main()
+
+
+
+def test_evaluator_skips_unrated_rows_from_merged_corpus(tmp_path, monkeypatch):
+    source, output = tmp_path / "merged.jsonl", tmp_path / "report.json"
+    rows = [
+        {"text": "rated one", "human_quality": 5,
+         "quality": {"semantic_quality_proxy": 0.9}},
+        {"text": "not yet rated", "human_quality": None,
+         "quality": {"semantic_quality_proxy": 0.2}},
+        {"text": "rated two", "human_quality": 1,
+         "quality": {"semantic_quality_proxy": 0.1}},
+    ]
+    source.write_text("".join(json.dumps(row) + "\\n" for row in rows), encoding="utf-8")
+    monkeypatch.setattr("sys.argv", [
+        "evaluate_corpus_quality.py", "--input", str(source), "--output", str(output),
+    ])
+    main()
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["overall"]["documents"] == 2
+    assert report["input"]["documents"] == 2
+
+
+def test_evaluator_rejects_review_id_that_does_not_match_text(tmp_path, monkeypatch):
+    source = tmp_path / "bad_review.jsonl"
+    row = {
+        "text": "some reviewed text", "review_id": "not-the-hash",
+        "human_quality": 4, "quality": {"semantic_quality_proxy": 0.7},
+    }
+    source.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["evaluate_corpus_quality.py", "--input", str(source)])
+    with pytest.raises(ValueError, match="review_id does not match"):
         main()

@@ -260,8 +260,8 @@ class FilouLM(nn.Module):
             raise ValueError("max_new_tokens must be non-negative")
         if not math.isfinite(temperature) or temperature < 0:
             raise ValueError("temperature must be finite and non-negative")
-        if top_k is not None and top_k < 0:
-            raise ValueError("top_k must be non-negative")
+        if top_k is not None and (not isinstance(top_k, int) or top_k < 0):
+            raise ValueError("top_k must be a non-negative integer or None")
         if input_ids.ndim != 2 or input_ids.size(1) == 0:
             raise ValueError("input_ids must have shape [batch, non-empty sequence]")
         if max_new_tokens == 0:
@@ -270,8 +270,8 @@ class FilouLM(nn.Module):
         was_training = self.training
         self.eval()
         try:
-            output_ids = input_ids
             context_ids = input_ids[:, -self.config.max_seq_len:]
+            generated_tokens = []
             logits, _, cache = self(context_ids, use_cache=True)
             for step in range(max_new_tokens):
                 next_logits = logits[:, -1, :]
@@ -286,7 +286,7 @@ class FilouLM(nn.Module):
                             next_logits < threshold, -float("inf")
                         )
                     next_id = torch.multinomial(F.softmax(next_logits, dim=-1), num_samples=1)
-                output_ids = torch.cat((output_ids, next_id), dim=1)
+                generated_tokens.append(next_id)
                 if eos_token_id is not None and bool((next_id == eos_token_id).all()):
                     break
                 context_ids = torch.cat((context_ids, next_id), dim=1)
@@ -298,7 +298,7 @@ class FilouLM(nn.Module):
                         logits, _, cache = self(
                             next_id, past_key_values=cache, use_cache=True
                         )
-            return output_ids
+            return torch.cat((input_ids, *generated_tokens), dim=1)
         finally:
             if was_training:
                 self.train()

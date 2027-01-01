@@ -31,15 +31,28 @@ Also consider language quality, completeness, redundancy, and whether the text c
 
 Fill `human_quality` with an integer from 1 to 5. Use `reviewer_notes` to explain borderline or domain-specific decisions. Prefer two independent reviewers for a representative subset and resolve large disagreements before analysis.
 
-## 3. Evaluate the proxy
+## 3. Merge and evaluate the proxy
 
-After rating, merge the blinded file back into the scored corpus. This restores the machine score without exposing it during review:
+After rating, merge the blinded file back into the scored corpus. This restores machine scores without exposing them during review:
+
+```bash
+python scripts/merge_quality_reviews.py \
+  --scored-input data/curated/corpus.train.scored.jsonl \
+  --ratings-input data/quality_eval/review.jsonl \
+  --output data/quality_eval/rated.jsonl
+```
+
+The merge validates every review ID against its text, rejects unknown documents and invalid ratings, and averages multiple ratings for the same document by default (`--aggregate median` is also available).
+
+Then evaluate the merged file:
 
 ```bash
 python scripts/evaluate_corpus_quality.py \
   --input data/quality_eval/rated.jsonl \
   --output data/quality_eval/report.json
 ```
+
+The evaluator deliberately ignores rows with `human_quality: null`, so the merged file can retain the complete corpus while metrics use only documents that were actually reviewed. Rated rows must contain a valid machine score and matching review ID.
 
 The report includes normalized MAE/RMSE, Pearson and Spearman correlations, an optional binary classification view (human score >= 4 vs proxy >= 0.6), and breakdowns by language/domain. Constant-valued groups have undefined correlation (`null`), not a fabricated zero.
 
