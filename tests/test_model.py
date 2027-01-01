@@ -153,6 +153,66 @@ def test_gqa_backend_fallback_repeats_kv_heads(monkeypatch):
     assert calls == {"native": 1, "fallback": 1}
 
 
+@pytest.mark.parametrize("top_p", [0, -0.1, 1.1, float("inf")])
+def test_generation_rejects_invalid_top_p(top_p):
+    model = FilouLM(small_config()).eval()
+    tokens = torch.randint(0, model.config.vocab_size, (1, 4))
+    with pytest.raises(ValueError, match="top_p"):
+        model.generate(tokens, max_new_tokens=1, top_p=top_p)
+
+
+@pytest.mark.parametrize("penalty", [0, -1, float("inf")])
+def test_generation_rejects_invalid_repetition_penalty(penalty):
+    model = FilouLM(small_config()).eval()
+    tokens = torch.randint(0, model.config.vocab_size, (1, 4))
+    with pytest.raises(ValueError, match="repetition_penalty"):
+        model.generate(tokens, max_new_tokens=1, repetition_penalty=penalty)
+
+
+def test_repetition_penalty_downweights_seen_positive_tokens(monkeypatch):
+    cfg = small_config()
+    model = FilouLM(cfg).eval()
+    captured = {}
+
+    def fake_forward(input_ids, targets=None, past_key_values=None, use_cache=False):
+        logits = torch.zeros(1, input_ids.size(1), cfg.vocab_size)
+        logits[:, -1, 4] = 4.0
+        logits[:, -1, 5] = 3.0
+        return logits, None, ()
+
+    def capture_multinomial(probabilities, num_samples):
+        captured["probabilities"] = probabilities.clone()
+        return probabilities.argmax(dim=-1, keepdim=True)
+
+    monkeypatch.setattr(model, "forward", fake_forward)
+    monkeypatch.setattr(torch, "multinomial", capture_multinomial)
+    model.generate(torch.tensor([[4]]), max_new_tokens=1, top_k=0, repetition_penalty=2.0)
+    probabilities = captured["probabilities"]
+    assert probabilities[0, 5] > probabilities[0, 4]
+
+
+def test_top_p_keeps_only_the_probability_mass_needed(monkeypatch):
+    cfg = small_config()
+    model = FilouLM(cfg).eval()
+    captured = {}
+
+    def fake_forward(input_ids, targets=None, past_key_values=None, use_cache=False):
+        logits = torch.zeros(1, input_ids.size(1), cfg.vocab_size)
+        logits[:, -1, :4] = torch.tensor([5.0, 4.0, 3.0, 2.0])
+        return logits, None, ()
+
+    def capture_multinomial(probabilities, num_samples):
+        captured["probabilities"] = probabilities.clone()
+        return probabilities.argmax(dim=-1, keepdim=True)
+
+    monkeypatch.setattr(model, "forward", fake_forward)
+    monkeypatch.setattr(torch, "multinomial", capture_multinomial)
+    model.generate(torch.tensor([[1]]), max_new_tokens=1, top_k=0, top_p=0.7)
+    probabilities = captured["probabilities"]
+    assert torch.count_nonzero(probabilities) == 2
+    assert probabilities.sum().item() == pytest.approx(1.0)
+
+
 def test_generation_stops_when_eos_token_is_emitted(monkeypatch):
     cfg = small_config()
     model = FilouLM(cfg)
