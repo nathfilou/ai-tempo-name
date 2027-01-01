@@ -207,7 +207,7 @@ def test_top_p_keeps_only_the_probability_mass_needed(monkeypatch):
 
     monkeypatch.setattr(model, "forward", fake_forward)
     monkeypatch.setattr(torch, "multinomial", capture_multinomial)
-    model.generate(torch.tensor([[1]]), max_new_tokens=1, top_k=0, top_p=0.7)
+    model.generate(torch.tensor([[1]]), max_new_tokens=1, top_k=0, top_p=0.8)
     probabilities = captured["probabilities"]
     assert torch.count_nonzero(probabilities) == 2
     assert probabilities.sum().item() == pytest.approx(1.0)
