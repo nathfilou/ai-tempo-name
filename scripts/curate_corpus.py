@@ -28,24 +28,58 @@ def normalize(text):
 
 
 def read_documents(path):
-    if path.suffix.lower() == ".jsonl":
-        with path.open(encoding="utf-8") as handle:
+    suffix = path.suffix.lower()
+    if suffix == '.json':
+        try:
+            payload = json.loads(path.read_text(encoding='utf-8'))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f'{path}: invalid JSON') from exc
+        if isinstance(payload, list):
+            records = payload
+        elif isinstance(payload, dict):
+            records = next((payload[k] for k in ('data', 'examples', 'records', 'train') if isinstance(payload.get(k), list)), None)
+            if records is None:
+                records = [payload]
+        else:
+            raise ValueError(f'{path}: expected a JSON array or object')
+        for index, record in enumerate(records, 1):
+            if not isinstance(record, dict):
+                raise ValueError(f'{path}: record {index} must be an object')
+            if isinstance(record.get('text'), str):
+                text = record['text']
+            elif isinstance(record.get('instruction'), str):
+                parts = ['Instruction : ' + record['instruction'].strip()]
+                extra = record.get('input', '')
+                output = record.get('output', record.get('response', ''))
+                if not isinstance(extra, str) or not isinstance(output, str):
+                    raise ValueError(f'{path}: Alpaca input/output must be strings')
+                if extra.strip():
+                    parts.append('Contexte : ' + extra.strip())
+                if output.strip():
+                    parts.append('Réponse : ' + output.strip())
+                text = '\n'.join(parts)
+            else:
+                raise ValueError(f'{path}: record {index} needs text or Alpaca instruction/output')
+            domain = record.get('domain') or record.get('category') or 'unknown'
+            yield text, str(domain).strip().lower() or 'unknown'
+    elif suffix == '.jsonl':
+        with path.open(encoding='utf-8') as handle:
             for line_no, line in enumerate(handle, 1):
                 if not line.strip():
                     continue
                 try:
                     record = json.loads(line)
                 except json.JSONDecodeError as exc:
-                    raise ValueError(f"{path}:{line_no}: invalid JSON") from exc
-                if not isinstance(record, dict) or not isinstance(record.get("text"), str):
-                    raise ValueError(f"{path}:{line_no}: expected a JSON object with string 'text'")
-                domain = record.get("domain") or record.get("category") or "unknown"
-                yield record["text"], str(domain).strip().lower() or "unknown"
+                    raise ValueError(f'{path}:{line_no}: invalid JSON') from exc
+                if not isinstance(record, dict) or not isinstance(record.get('text'), str):
+                    raise ValueError(f'{path}:{line_no}: expected an object with string text')
+                domain = record.get('domain') or record.get('category') or 'unknown'
+                yield record['text'], str(domain).strip().lower() or 'unknown'
     else:
-        raw = path.read_text(encoding="utf-8")
-        for chunk in re.split(r"\n\s*\n", raw):
+        raw = path.read_text(encoding='utf-8')
+        for chunk in re.split(r'\n\s*\n', raw):
             if chunk.strip():
-                yield chunk, "unknown"
+                yield chunk, 'unknown'
 
 
 def detect_language(words, text):
