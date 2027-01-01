@@ -43,3 +43,16 @@ python scripts/prepare_data.py --train-input data/curated/corpus.train.balanced.
 By default, the selector keeps the largest subset that can meet equal proportions across the languages actually present. It ranks candidates within each group using a transparent heuristic based on alphabetic ratio, word count, repetition and the upstream language-confidence score. It never oversamples. Use `--max-docs N` to cap the result and `--language-target fr=0.6,en=0.4` for custom proportions.
 
 Domain counts are always reported. Add `--balance-domains` to balance language/domain combinations too, optionally specifying `--domain-target code=0.5,science=0.5`. This can discard substantial data when a combination is rare. Inspect the report before training. The score is not a factuality, usefulness, safety or license metric, and the inherited language detector remains heuristic.
+
+## Linguistic quality annotation
+
+Before balancing, optionally annotate the training partition with `scripts/score_corpus_quality.py`:
+
+```bash
+python scripts/score_corpus_quality.py --input data/curated/corpus.train.jsonl --output data/curated/corpus.train.scored.jsonl --report data/curated/semantic_quality_report.json
+python scripts/balance_corpus.py --input data/curated/corpus.train.scored.jsonl --output data/curated/corpus.train.balanced.jsonl --report data/curated/balance_report.json --seed 42
+```
+
+The scorer adds `quality.semantic_quality_proxy`, component scores, document statistics and warning flags. By default it annotates without filtering. An optional `--min-semantic-score 0.45` applies a threshold, but this should only be used after manually reviewing representative samples and the report. The balancing ranker uses the proxy as 30% of its score when present; otherwise it retains its previous ranking.
+
+Despite the name, this is **not genuine semantic understanding**: it uses lexical diversity, French/English function words, discourse connectors, sentence structure and repetition heuristics. It cannot identify false, irrelevant or misleading content reliably. Concise answers, dialogue, poetry, code and technical lists may be undervalued. Never use it as the sole filter or as a substitute for human review.
