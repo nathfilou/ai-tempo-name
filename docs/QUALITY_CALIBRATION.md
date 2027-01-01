@@ -33,7 +33,7 @@ Fill `human_quality` with an integer from 1 to 5. Use `reviewer_notes` to explai
 
 ## 3. Evaluate the proxy
 
-After rating, merge the machine annotation back into each reviewed record by `review_id` (or retain the original scored rows and add `human_quality`). The evaluator expects both `human_quality` and `quality.semantic_quality_proxy`.
+After rating, merge the blinded file back into the scored corpus. This restores the machine score without exposing it during review:
 
 ```bash
 python scripts/evaluate_corpus_quality.py \
@@ -53,3 +53,13 @@ The report includes normalized MAE/RMSE, Pearson and Spearman correlations, an o
 - No automatic calibration is applied. A good correlation is evidence about ranking agreement only, not proof of truth, relevance, safety, licensing, or semantic understanding.
 
 Do not commit raw/private datasets or identifiable personal data to the repository.
+
+
+```bash
+python scripts/merge_quality_reviews.py \\
+  --scored-input data/curated/corpus.train.scored.jsonl \\
+  --ratings-input data/quality_eval/review.jsonl \\
+  --output data/quality_eval/rated.jsonl
+```
+
+The merge validates every review ID against its text, rejects unknown documents and invalid ratings, and averages multiple ratings for the same document by default (`--aggregate median` is also available). Then run the evaluator as shown above.

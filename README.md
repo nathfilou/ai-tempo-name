@@ -61,7 +61,7 @@ Compare public benchmark reports with `python scripts/compare_public_benchmarks.
 
 Pinned compact references for base and instruction-tuned tracks are listed in [`configs/benchmark_baselines.json`](configs/benchmark_baselines.json). See [`docs/PUBLIC_BENCHMARKS.md`](docs/PUBLIC_BENCHMARKS.md) for the fair-comparison protocol and 8 GB GPU settings. Hub model runs require an immutable 40-character commit SHA via `--model-revision`; mutable `main` revisions are rejected.
 
-Human calibration for the corpus-quality proxy is documented in [docs/QUALITY_CALIBRATION.md](docs/QUALITY_CALIBRATION.md). Export a blinded sample with `scripts/export_quality_review.py`, rate it independently, then evaluate agreement with `scripts/evaluate_corpus_quality.py`.
+Human calibration for the corpus-quality proxy is documented in [docs/QUALITY_CALIBRATION.md](docs/QUALITY_CALIBRATION.md). Export a blinded sample with `scripts/export_quality_review.py`, rate it independently, merge ratings with `scripts/merge_quality_reviews.py`, then evaluate agreement with `scripts/evaluate_corpus_quality.py`.
 
 ## Supervised fine-tuning
 
