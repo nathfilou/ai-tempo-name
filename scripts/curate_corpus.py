@@ -131,6 +131,8 @@ def main():
     parser.add_argument("--min-alpha-ratio", type=float, default=0.65)
     parser.add_argument("--max-repetition-ratio", type=float, default=0.25)
     parser.add_argument("--simhash-distance", type=int, default=3)
+    parser.add_argument("--val-ratio", type=float, default=0.02)
+    parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     if args.min_chars < 1 or args.min_words < 1:
         parser.error("--min-chars and --min-words must be positive")
@@ -138,6 +140,8 @@ def main():
         parser.error("quality ratios must be between 0 and 1")
     if not 0 <= args.simhash_distance <= 8:
         parser.error("--simhash-distance must be between 0 and 8")
+    if not 0 < args.val_ratio < 0.5:
+        parser.error("--val-ratio must be > 0 and < 0.5")
 
     inputs = []
     for filename in args.input:
@@ -155,13 +159,18 @@ def main():
         parser.error("output/report paths must not overwrite an input or each other")
     output.parent.mkdir(parents=True, exist_ok=True)
     report_path.parent.mkdir(parents=True, exist_ok=True)
+    train_path = output.with_name(output.stem + ".train.jsonl")
+    val_path = output.with_name(output.stem + ".validation.jsonl")
+    train_tmp = train_path.with_suffix(train_path.suffix + ".tmp")
+    val_tmp = val_path.with_suffix(val_path.suffix + ".tmp")
     seen_exact = set()
     near_index = NearDuplicateIndex(args.simhash_distance)
     reasons = Counter()
     languages = Counter()
     kept = 0
     chars_kept = words_kept = 0
-    with output.open("w", encoding="utf-8") as out:
+    train_count = val_count = 0
+    with output.open("w", encoding="utf-8") as out, train_tmp.open("w", encoding="utf-8") as train_out, val_tmp.open("w", encoding="utf-8") as val_out:
         for filename in args.input:
             path = Path(filename)
             for doc_index, raw_text in enumerate(read_documents(path), 1):
@@ -214,17 +223,55 @@ def main():
                         "max_word_frequency_ratio": round(repetition_ratio, 4),
                     },
                 }
-                out.write(json.dumps(record, ensure_ascii=False) + "\n")
+                serialized = json.dumps(record, ensure_ascii=False) + "\n"
+                out.write(serialized)
+                split_key = f"{args.seed}:{digest}".encode("utf-8")
+                split_value = int.from_bytes(hashlib.sha256(split_key).digest()[:8], "big") / 2**64
+                if split_value < args.val_ratio:
+                    val_out.write(serialized)
+                    val_count += 1
+                else:
+                    train_out.write(serialized)
+                    train_count += 1
                 kept += 1
                 languages[language] += 1
                 chars_kept += len(text)
                 words_kept += len(words)
 
+    if kept < 2:
+        train_tmp.unlink(missing_ok=True)
+        val_tmp.unlink(missing_ok=True)
+        raise ValueError("At least two curated documents are required to create train/validation")
+    # Guarantee non-empty partitions even for tiny pilot corpora.
+    if val_count == 0:
+        lines = train_tmp.read_text(encoding="utf-8").splitlines(keepends=True)
+        val_tmp.write_text(lines.pop(), encoding="utf-8")
+        train_tmp.write_text("".join(lines), encoding="utf-8")
+        train_count -= 1
+        val_count += 1
+    elif train_count == 0:
+        lines = val_tmp.read_text(encoding="utf-8").splitlines(keepends=True)
+        train_tmp.write_text(lines.pop(), encoding="utf-8")
+        val_tmp.write_text("".join(lines), encoding="utf-8")
+        val_count -= 1
+        train_count += 1
+    train_tmp.replace(train_path)
+    val_tmp.replace(val_path)
+    split_metadata = {
+        "seed": args.seed,
+        "validation_ratio_target": args.val_ratio,
+        "train": {"path": str(train_path), "documents": train_count,
+                  "sha256": hashlib.sha256(train_path.read_bytes()).hexdigest()},
+        "validation": {"path": str(val_path), "documents": val_count,
+                       "sha256": hashlib.sha256(val_path.read_bytes()).hexdigest()},
+        "method": "deterministic per-document SHA-256 assignment after deduplication",
+    }
     report = {
         "schema_version": 1,
         "inputs": inputs,
         "output": {"path": str(output), "sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
                    "documents": kept, "bytes": output.stat().st_size},
+        "split": split_metadata,
         "filters": {
             "languages": args.languages, "keep_unknown": args.keep_unknown,
             "min_chars": args.min_chars, "min_words": args.min_words,
@@ -250,7 +297,8 @@ def main():
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n",
                            encoding="utf-8")
     print(f"kept={kept} rejected={sum(reasons.values())} languages={dict(languages)}")
-    print(f"corpus={output} report={report_path}")
+    print(f"corpus={output} train={train_path} validation={val_path}")
+    print(f"report={report_path}")
 
 
 if __name__ == "__main__":
