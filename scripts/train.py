@@ -353,7 +353,9 @@ def main():
             print(f"validation_loss={mean_loss:.4f} perplexity={math.exp(min(mean_loss, 20)):.2f}")
 
         if save_interval > 0 and step > 0 and step % save_interval == 0:
-            save_checkpoint(output / f"step-{step}.pt", step)
+            # Keep one rolling, atomically replaced checkpoint on Drive.
+            # Older numbered checkpoints remain valid recovery points.
+            save_checkpoint(output / "latest.pt", step)
 
     save_checkpoint(output / "final.pt", max_steps - 1)
     print(f"Training finished: {output / 'final.pt'}")
