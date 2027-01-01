@@ -137,7 +137,6 @@ def main():
         raise ValueError("Input corpus is empty")
 
     languages = sorted({str(r.get("language", "unknown")).lower() for r in records})
-    domains = sorted({str(r.get("domain", "unknown")).lower() for r in records})
     language_weights = parse_targets(args.language_target, languages, "language")
     selected_domains = sorted({
         str(record.get("domain", "unknown")).lower()
