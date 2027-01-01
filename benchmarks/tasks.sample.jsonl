@@ -1,0 +1,14 @@
+{"id":"fr_001","category":"french","prompt":"Réponds uniquement par le mot demandé. Quelle est la capitale de la France ?","reference":"Paris","metric":"exact_match"}
+{"id":"fr_002","category":"french","prompt":"Complète avec un seul mot : Le contraire de « chaud » est…","answers":["froid","froide"],"metric":"exact_match"}
+{"id":"en_001","category":"english","prompt":"Answer with one word only. What is the capital of Japan?","reference":"Tokyo","metric":"exact_match"}
+{"id":"math_001","category":"math","prompt":"Réponds uniquement par le nombre. Combien font 17 + 25 ?","reference":"42","metric":"exact_match"}
+{"id":"math_002","category":"math","prompt":"Réponds uniquement par le nombre. Combien font 9 × 8 ?","reference":"72","metric":"exact_match"}
+{"id":"logic_001","category":"logic","prompt":"Tous les zorbs sont bleus. Nila est un zorb. Réponds uniquement par oui ou non : Nila est-elle bleue ?","reference":"oui","metric":"exact_match"}
+{"id":"logic_002","category":"logic","prompt":"Si aujourd'hui est mardi, quel jour sera-t-on dans trois jours ? Réponds par un seul jour.","reference":"vendredi","metric":"exact_match"}
+{"id":"instruction_001","category":"instruction_following","prompt":"Réponds exactement avec ces trois mots, dans cet ordre : rouge, vert, bleu. N'ajoute rien.","reference":"rouge vert bleu","metric":"exact_match"}
+{"id":"knowledge_001","category":"knowledge","prompt":"Réponds en un seul mot : quelle planète est surnommée la planète rouge ?","reference":"Mars","metric":"exact_match"}
+{"id":"code_001","category":"code","prompt":"En Python, quelle fonction intégrée donne la longueur d'une liste ? Réponds uniquement avec son nom.","reference":"len","metric":"exact_match"}
+{"id":"reasoning_001","category":"reasoning","prompt":"Un train électrique roule vers le nord. Le vent souffle vers le sud. Dans quelle direction va la fumée ? Réponds en quelques mots.","reference":"Il n'y a pas de fumée","metric":"contains"}
+{"id":"language_001","category":"language","prompt":"Translate into French: 'Good morning'. Réponds uniquement par la traduction.","answers":["bonjour","bon matin"],"metric":"exact_match"}
+{"id":"math_003","category":"math","prompt":"Résous : 144 / 12. Réponds uniquement par le nombre.","reference":"12","metric":"exact_match"}
+{"id":"logic_003","category":"logic","prompt":"Dans une course, tu dépasses la personne en deuxième position. Quelle est maintenant ta position ? Réponds brièvement.","reference":"deuxième","metric":"contains"}

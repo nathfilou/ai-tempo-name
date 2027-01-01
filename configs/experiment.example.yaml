@@ -1,0 +1,38 @@
+project:
+  name: "FilouAI"
+  stage: "baseline"
+  experiment_id: "baseline-001"
+
+model:
+  id: null
+  revision: null
+  tokenizer_revision: null
+  architecture_notes: ""
+
+data:
+  sources: []
+  train_split: null
+  validation_split: null
+  max_sequence_length: 2048
+
+training:
+  method: "baseline"
+  seed: 42
+  precision: "bf16"
+  batch_size: 1
+  gradient_accumulation_steps: 1
+  learning_rate: null
+  epochs: null
+
+evaluation:
+  suites: []
+  decoding:
+    temperature: 0.0
+    max_new_tokens: 512
+
+hardware:
+  accelerator: null
+  accelerator_memory_gb: null
+  system_memory_gb: null
+
+notes: "Copy this file per experiment; do not overwrite historical configs."
