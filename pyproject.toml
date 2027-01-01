@@ -12,7 +12,7 @@ authors = [{ name = "FilouAI contributors" }]
 dependencies = [
   "numpy>=1.26",
   "PyYAML>=6.0",
-  "tokenizers>=0.20",
+  "tokenizers>=0.20,<1.0",
   "torch>=2.4",
 ]
 
