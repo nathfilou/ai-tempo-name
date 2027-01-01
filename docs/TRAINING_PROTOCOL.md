@@ -48,7 +48,7 @@ prepare_data.py's explicit mode also independently removes exact duplicates with
 
 ## 4. Tokenizer and corpus preparation
 
-The current CPU/GPU training profiles use a 16,384-token vocabulary, 512 hidden dimensions, 12 layers, 8 attention heads, 4 KV heads and a 1,024-token context (about 43.8 million parameters with tied embeddings). This is still a small experimental model, not a 20B-class model. Once a checkpoint exists, do not retrain or edit its tokenizer. Once a checkpoint exists, do not retrain or edit its tokenizer.
+The current CPU/GPU training profiles use a 16,384-token vocabulary, 512 hidden dimensions, 12 layers, 8 attention heads, 4 KV heads and a 1,024-token context (about 43.8 million parameters with tied embeddings). This is still a small experimental model, not a 20B-class model. Once a checkpoint exists, do not retrain or edit its tokenizer.
 
 The tokenizer trainer accepts plain text and JSONL files. For the curated JSONL output, it extracts only the "text" field; always point it at the training partition only:
 
