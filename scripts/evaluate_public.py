@@ -57,14 +57,18 @@ def build_parser():
     parser.add_argument("--checkpoint", help="Native FilouLM checkpoint")
     parser.add_argument("--tokenizer", default="artifacts/tokenizer.json")
     parser.add_argument("--model", help="Hugging Face model ID/path for --backend hf")
-    parser.add_argument("--model-revision", default=None, help="Required immutable 40-character Hub commit for reproducible HF baselines")
+    parser.add_argument(
+        "--model-revision",
+        default=None,
+        help="Required immutable 40-character Hub commit for reproducible HF baselines",
+    )
     parser.add_argument("--device", default=None)
     parser.add_argument("--dtype", choices=("auto", "fp32", "fp16", "bf16"), default="auto")
     parser.add_argument("--tasks", nargs="+", default=DEFAULT_TASKS)
     parser.add_argument("--limit", type=float, default=None,
                         help="Development smoke test only; omit for full official splits")
     parser.add_argument("--fewshot", type=int, default=None,
-                        help="Override task few-shot count; default preserves official task configs")
+                        help="Override task few-shot count; preserves official task configs by default")
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--seed", type=int, default=1234)
     parser.add_argument("--output", default="runs/public-benchmarks/results.json")
@@ -75,8 +79,13 @@ def build_parser():
 
 def main():
     args = build_parser().parse_args()
-    if args.limit is not None and (args.limit <= 0 or (args.limit > 1 and not args.limit.is_integer())):
-        raise SystemExit("--limit must be a positive integer or a fraction in (0, 1]; omit for full splits")
+    if args.limit is not None and (
+        args.limit <= 0 or (args.limit > 1 and not args.limit.is_integer())
+    ):
+        raise SystemExit(
+            "--limit must be a positive integer or a fraction in (0, 1]; "
+            "omit for full splits"
+        )
     if args.batch_size <= 0:
         raise SystemExit("--batch-size must be positive")
     if args.backend == "filou" and not args.checkpoint:
@@ -120,7 +129,12 @@ def main():
         }
     else:
         from lm_eval.models.huggingface import HFLM
-        hf_dtype = {"fp32": "float32", "fp16": "float16", "bf16": "bfloat16", "auto": "auto"}[args.dtype]
+        hf_dtype = {
+            "fp32": "float32",
+            "fp16": "float16",
+            "bf16": "bfloat16",
+            "auto": "auto",
+        }[args.dtype]
         model = HFLM(
             pretrained=args.model,
             revision=args.model_revision,
