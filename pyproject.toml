@@ -29,6 +29,7 @@ public-eval = [
   "transformers>=4.45",
   "accelerate>=1.0",
   "lm_eval[ifeval]==0.4.13",
+  "datasets<4",
 ]
 
 [tool.setuptools.packages.find]
