@@ -80,15 +80,21 @@ def main():
     if int(train.max()) >= model_cfg.vocab_size or int(val.max()) >= model_cfg.vocab_size:
         raise ValueError("Dataset contains token IDs outside model vocab_size.")
 
-    def batch(source, labels=None):
+    train_supervised = (
+        None if train_labels is None else np.flatnonzero(train_labels[1:] != -100) + 1
+    )
+    val_supervised = (
+        None if val_labels is None else np.flatnonzero(val_labels[1:] != -100) + 1
+    )
+    if train_supervised is not None and (not train_supervised.size or not val_supervised.size):
+        raise ValueError("Both SFT splits must contain supervised assistant tokens.")
+
+    def batch(source, labels=None, supervised=None):
         if labels is None:
             starts = torch.randint(0, len(source) - seq, (batch_size,)).tolist()
         else:
-            # Select windows containing at least one assistant target. This avoids
-            # wasting updates on windows made entirely of masked user/system text.
-            supervised = np.flatnonzero(labels[1:] != -100) + 1
-            if supervised.size == 0:
-                raise ValueError("SFT split contains no supervised assistant tokens.")
+            # Select windows containing assistant targets. Candidate positions are
+            # precomputed once, not rescanned from the full label file every batch.
             starts = []
             for _ in range(batch_size):
                 position = int(supervised[np.random.randint(0, supervised.size)])
@@ -197,7 +203,7 @@ def main():
         total_loss = 0.0
         step_start = time.perf_counter()
         for _ in range(accumulation):
-            inputs, targets = batch(train, train_labels)
+            inputs, targets = batch(train, train_labels, train_supervised)
             with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
                 _, loss = model(inputs, targets)
                 scaled_loss = loss / accumulation
@@ -227,7 +233,7 @@ def main():
             losses = []
             with torch.inference_mode():
                 for _ in range(eval_batches):
-                    inputs, targets = batch(val, val_labels)
+                    inputs, targets = batch(val, val_labels, val_supervised)
                     with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
                         _, val_loss = model(inputs, targets)
                     losses.append(val_loss.float().item())
