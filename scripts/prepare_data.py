@@ -123,7 +123,7 @@ def main():
         val_indices = set(order[:val_count])
         train_docs = [doc for i, doc in enumerate(docs) if i not in val_indices]
         val_docs = [doc for i, doc in enumerate(docs) if i in val_indices]
-        train_duplicates, val_duplicates = duplicates, 0
+        train_duplicates, val_duplicates = 0, 0
         train_files = val_files = input_files
         split_method = "seeded_document_split"
 
@@ -143,6 +143,7 @@ def main():
                       "sha256": hashlib.sha256(tokenizer_bytes).hexdigest(),
                       "vocab_size": tokenizer.get_vocab_size()},
         "inputs": {"train": train_files, "validation": val_files},
+        "duplicates_removed_before_split": duplicates if not explicit else 0,
         "partitions": {
             "train": {"documents": len(train_docs), "duplicates_removed": train_duplicates,
                       **train_meta},
