@@ -1,4 +1,4 @@
-# CUDA profile for a GPU with about 8 GiB VRAM.
+# GPU profile for a CUDA card with about 8 GiB VRAM.
 model:
   vocab_size: 8192
   max_seq_len: 1024

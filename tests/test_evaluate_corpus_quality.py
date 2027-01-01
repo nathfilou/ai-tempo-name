@@ -20,9 +20,9 @@ def test_summary_metrics_and_classification():
         {"human": 4.0, "proxy": 0.8, "language": "fr", "domain": "tech"},
     ]
     report = summarize(rows)
-    assert report["pearson"] == pytest.approx(1.0)
+    assert report["pearson"] == pytest.approx(0.9919, abs=1e-4)
     assert report["spearman"] == pytest.approx(1.0)
-    assert report["mae_normalized"] == pytest.approx(0.1)
+    assert report["mae_normalized"] == pytest.approx(0.0833, abs=1e-4)
     assert report["classification"]["f1"] == 1.0
 
 

@@ -69,6 +69,8 @@ def main():
 
     runtime_cfg = cfg.get("runtime", {})
     requested_device = args.device or runtime_cfg.get("device", "auto")
+    if requested_device not in {"auto", "cpu", "cuda"}:
+        raise ValueError("runtime.device must be auto, cpu or cuda")
     if requested_device == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA was explicitly requested but is not available.")
     device = torch.device(
@@ -76,7 +78,7 @@ def main():
         (requested_device == "auto" and torch.cuda.is_available()) else "cpu"
     )
     if device.type == "cpu":
-        cpu_threads = int(runtime_cfg.get("cpu_threads", max(1, (os.cpu_count() or 2) - 1)))
+        cpu_threads = int(runtime_cfg.get("cpu_threads", min(8, os.cpu_count() or 2)))
         if cpu_threads <= 0:
             raise ValueError("runtime.cpu_threads must be positive")
         torch.set_num_threads(cpu_threads)

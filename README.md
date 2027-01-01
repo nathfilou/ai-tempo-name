@@ -81,8 +81,8 @@ Only resume from a checkpoint whose model configuration exactly matches `configs
 Hardware-specific training profiles are available:
 - CPU: `configs/pretrain_cpu.yaml` (smaller context/model, FP32, MKL-DNN and configurable CPU threads).
 - CUDA GPU: `configs/pretrain_gpu.yaml` (larger context/model, BF16 when supported, gradient checkpointing and micro-batch 1 for an ~8 GB card).
-- Run with `python scripts/train.py --config configs/pretrain_cpu.yaml` or `--config configs/pretrain_gpu.yaml`. The GPU profile fails clearly if CUDA is unavailable; `--device auto` remains available to override config selection.
-- Batch extraction uses vectorized NumPy memmap gathers to reduce Python overhead. Both profiles share model code and tokenizer/data format but have different resource budgets.
+- Select explicitly with `python scripts/train.py --config configs/pretrain_cpu.yaml` or `--config configs/pretrain_gpu.yaml`. The GPU profile fails clearly if CUDA is unavailable; `--device auto` remains available to override config selection.
+- Batch extraction uses vectorized NumPy memmap gathers to reduce Python overhead. The two profiles share model code and tokenizer/data format, but have different resource budgets.
 
 The first pretraining and distillation experiment configs are now separated:
 - [configs/pretrain_pilot.yaml](configs/pretrain_pilot.yaml): short, controlled pretraining pilot (not a production training budget).
