@@ -96,6 +96,8 @@ def main():
     prompts = read_prompts(args.prompts)
     output = Path(args.out)
     output.parent.mkdir(parents=True, exist_ok=True)
+    if output.exists() and not args.resume:
+        raise FileExistsError(f"{output} already exists; choose a new --out path or pass --resume")
     completed = set()
     if args.resume and output.exists():
         with output.open(encoding="utf-8") as handle:
