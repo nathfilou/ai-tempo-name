@@ -52,6 +52,19 @@ python scripts/compare_evaluations.py runs/evaluation.json runs/baseline.json
 
 The included sample suite is a small internal diagnostic, **not an official leaderboard benchmark**. For public benchmarks (MMLU, GSM8K, IFEval, ARC-Challenge, HellaSwag, TruthfulQA, FrenchBench and French Belebele), install `pip install -e ".[public-eval]"` and read [docs/PUBLIC_BENCHMARKS.md](docs/PUBLIC_BENCHMARKS.md).
 
+## Supervised fine-tuning
+
+The repository includes assistant-only supervised fine-tuning (SFT) for conversation JSONL. It masks system, user and tool tokens from the loss, deduplicates conversations, splits by conversation, and samples training windows containing assistant targets.
+
+See [docs/SFT.md](docs/SFT.md) for accepted data formats and the full workflow. After preparing a licensed, privacy-reviewed conversation dataset:
+
+```bash
+python scripts/prepare_sft_data.py --input data/raw/sft.jsonl --tokenizer artifacts/tokenizer.json --output-dir data/sft
+python scripts/train.py --config configs/sft.yaml --out runs/sft --resume runs/pretrain/final.pt
+```
+
+Only resume from a checkpoint whose model configuration exactly matches `configs/sft.yaml`. SFT improves instruction-following behavior; it does not replace large-scale pretraining or supply broad knowledge by itself.
+
 ## Research discipline
 
 - Reproduce reference methods from primary papers and official code before claiming a Marlin-style implementation.
