@@ -77,6 +77,12 @@ def main():
         val_labels = np.memmap(dc["val_labels_bin"], dtype=np.int32, mode="r")
         if len(train_labels) != len(train) or len(val_labels) != len(val):
             raise ValueError("SFT token and label files must have matching lengths.")
+        for name, labels in (("train", train_labels), ("validation", val_labels)):
+            supervised_labels = labels[labels != -100]
+            if not supervised_labels.size:
+                raise ValueError(f"{name} SFT split has no supervised targets.")
+            if int(supervised_labels.min()) < 0 or int(supervised_labels.max()) >= model_cfg.vocab_size:
+                raise ValueError(f"{name} SFT labels contain token IDs outside model vocab_size.")
     seq = model_cfg.max_seq_len
     if len(train) <= seq + 1 or len(val) <= seq + 1:
         raise ValueError("Both splits need more than max_seq_len + 1 tokens.")
