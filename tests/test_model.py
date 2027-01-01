@@ -221,7 +221,7 @@ def test_distillation_kl_mask_ignores_prompt_positions():
     mask = torch.tensor([[0, 0, 1, 1, 1, 1], [0, 0, 0, 1, 1, 1]], dtype=torch.bool)
     actual = distillation_kl_loss(student, teacher, temperature=1.5, mask=mask)
     expected = distillation_kl_loss(
-        student[:, 2:, :], teacher[:, 2:, :], temperature=1.5
+        student[mask].unsqueeze(0), teacher[mask].unsqueeze(0), temperature=1.5
     )
     torch.testing.assert_close(actual, expected)
 
