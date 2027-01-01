@@ -1,6 +1,7 @@
 """Memory-aware next-token training loop with mixed precision and resumable checkpoints."""
 import argparse
 import inspect
+import hashlib
 import math
 import random
 import time
@@ -10,7 +11,7 @@ import numpy as np
 import torch
 import yaml
 
-from filouai.model import FilouLM, ModelConfig, distillation_kl_loss
+from filouai.model import FilouLM, ModelConfig, distillation_topk_kl_loss
 
 
 def main():
@@ -22,6 +23,12 @@ def main():
     args = parser.parse_args()
     if args.resume and args.init_from:
         parser.error("--resume and --init-from cannot be used together.")
+    if not 0.0 <= args.kd_alpha <= 1.0 or not math.isfinite(args.kd_temperature) or args.kd_temperature <= 0:
+        parser.error("KD alpha must be in [0,1] and temperature must be positive.")
+    if args.kd_top_k < 0:
+        parser.error("--kd-top-k must be >= 0.")
+    if args.teacher_checkpoint and args.kd_alpha <= 0:
+        parser.error("--kd-alpha must be greater than zero with a teacher.")
     cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
     tc, mc, dc = cfg["training"], cfg["model"], cfg["data"]
 
@@ -57,6 +64,30 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model_cfg = ModelConfig(**mc)
     model = FilouLM(model_cfg).to(device)
+    tokenizer_path = Path(dc.get("tokenizer", "artifacts/tokenizer.json"))
+    if not tokenizer_path.is_file():
+        raise FileNotFoundError(f"Tokenizer file not found: {tokenizer_path}")
+    tokenizer_sha256 = hashlib.sha256(tokenizer_path.read_bytes()).hexdigest()
+    teacher = None
+    if args.teacher_checkpoint:
+        teacher_state = torch.load(args.teacher_checkpoint, map_location=device, weights_only=False)
+        teacher_cfg_data = teacher_state.get("config")
+        if not isinstance(teacher_cfg_data, dict):
+            raise ValueError("Teacher checkpoint is missing its model config.")
+        teacher_cfg = ModelConfig(**teacher_cfg_data)
+        if teacher_cfg.vocab_size != model_cfg.vocab_size:
+            raise ValueError("Teacher and student vocab_size differ.")
+        if teacher_cfg.max_seq_len < model_cfg.max_seq_len:
+            raise ValueError("Teacher max_seq_len must cover the student context.")
+        if teacher_state.get("tokenizer_sha256") != tokenizer_sha256:
+            raise ValueError("Teacher checkpoint tokenizer fingerprint is missing or does not match the student tokenizer.")
+        teacher = FilouLM(teacher_cfg).to(device)
+        teacher.load_state_dict(teacher_state["model"])
+        teacher.eval()
+        teacher.requires_grad_(False)
+        if args.kd_top_k and args.kd_top_k >= model_cfg.vocab_size:
+            raise ValueError("--kd-top-k must be smaller than vocab_size.")
+        print(f"teacher_parameters={teacher.parameter_count():,} kd_top_k={args.kd_top_k}")
     print(f"device={device} parameters={model.parameter_count():,}")
     if device.type == "cuda":
         props = torch.cuda.get_device_properties(0)
@@ -189,6 +220,7 @@ def main():
             "optimizer": optimizer.state_dict(),
             "scaler": scaler.state_dict(),
             "config": mc,
+            "tokenizer_sha256": tokenizer_sha256,
             "torch_rng": torch.get_rng_state(),
             "numpy_rng": np.random.get_state(),
             "python_rng": random.getstate(),
@@ -220,7 +252,19 @@ def main():
         for _ in range(accumulation):
             inputs, targets = batch(train, train_labels, train_supervised)
             with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
-                _, loss = model(inputs, targets)
+                student_logits, loss = model(inputs, targets)
+                if teacher is not None:
+                    with torch.no_grad():
+                        teacher_logits, _ = teacher(inputs)
+                    kd_mask = None if train_labels is None else (targets != -100)
+                    kd_fn = distillation_topk_kl_loss
+                    kd_loss = kd_fn(
+                        student_logits, teacher_logits, args.kd_temperature,
+                        args.kd_top_k or (model_cfg.vocab_size - 1), kd_mask,
+                    ) if args.kd_top_k else distillation_kl_loss(
+                        student_logits, teacher_logits, args.kd_temperature, kd_mask
+                    )
+                    loss = (1.0 - args.kd_alpha) * loss + args.kd_alpha * kd_loss
                 scaled_loss = loss / accumulation
             scaler.scale(scaled_loss).backward()
             total_loss += loss.detach().float().item()
