@@ -34,29 +34,27 @@ Reject sources with unclear rights, private conversations, credentials, personal
 5. Freeze benchmark test sets; never use their prompts or answers for training, teacher prompts, filtering or hyperparameter selection.
 6. Keep a development set for iteration and a separate final test set.
 
-scripts/prepare_data.py now supports both a legacy seeded document split and externally prepared train/validation files. In explicit mode, exact duplicates are removed within each partition and any cross-partition duplicate is rejected. Matching uses NFKC normalization, whitespace collapsing and case-folding before SHA-256. This is exact normalized deduplication only: near-duplicate detection is not implemented.
+scripts/curate_corpus.py performs lightweight quality filtering, French/English heuristic language detection, exact deduplication and approximate near-deduplication (64-bit SimHash over word trigrams). It writes a full curated corpus plus deterministic train and validation JSONL files. Its split is per document, not per author/source group; if multiple documents from one author or source must stay together, create those grouped partitions externally and use prepare_data.py's explicit mode.
 
-Each run writes manifest.json beside train.bin and val.bin. It records input file hashes and sizes, tokenizer hash and vocabulary size, split method/seed, document and token counts, output hashes, storage dtype and deduplication method. Preserve it with the experiment. It is an integrity record, not proof of licensing or a full document-level audit trail.
+Example:
 
-For strict experiments, prepare source-level splits independently and pass them explicitly:
+    python scripts/curate_corpus.py --input data/raw/*.jsonl --output data/curated/corpus.jsonl --report data/curated/report.json --val-ratio 0.02 --seed 42
+    python scripts/train_tokenizer.py --files data/curated/corpus.train.jsonl --vocab-size 8192 --output artifacts/tokenizer.json
+    python scripts/prepare_data.py --train-input data/curated/corpus.train.jsonl --val-input data/curated/corpus.validation.jsonl --tokenizer artifacts/tokenizer.json --output-dir data/pretrain
 
-    python scripts/prepare_data.py --train-input data/curated/train.jsonl --val-input data/curated/validation.jsonl --tokenizer artifacts/tokenizer.json --output-dir data/pretrain
+Language detection is heuristic and can misclassify mixed, short or technical documents. SimHash can miss or falsely flag near-duplicates. Review report.json and sample documents manually; neither filtering nor hashes establish copyright, license, privacy, factuality or safety.
 
-JSONL requires one object per line with a non-empty "text" field. Plain text uses blank-line-separated documents. The old --input mode remains supported for quick pilots.
+prepare_data.py's explicit mode also independently removes exact duplicates within each partition and rejects exact normalized duplicates crossing train/validation. Each run writes manifest.json beside train.bin and val.bin, recording input hashes/sizes, tokenizer hash/vocabulary, split method, document/token counts, output hashes and dtype. The legacy --input seeded split remains for quick pilots, but the strict workflow fits the tokenizer on train only.
 
 ## 4. Tokenizer and corpus preparation
 
 The initial architecture uses an 8,192-token vocabulary and 1,024-token context. Once a checkpoint exists, do not retrain or edit its tokenizer.
 
-Fit the tokenizer on train-only files:
+The tokenizer trainer accepts plain text and JSONL files. For the curated JSONL output, it extracts only the "text" field; always point it at the training partition only:
 
-    python scripts/train_tokenizer.py --files data/curated/train/*.txt --vocab-size 8192 --output artifacts/tokenizer.json
+    python scripts/train_tokenizer.py --files data/curated/corpus.train.jsonl --vocab-size 8192 --output artifacts/tokenizer.json
 
-For the initial pilot, prepare one curated document pool and let prepare_data.py split by document:
-
-    python scripts/prepare_data.py --input data/curated/pilot_documents.jsonl --tokenizer artifacts/tokenizer.json --output-dir data/pretrain
-
-Inspect token counts, document lengths, language/domain balance, duplicate rate and decoded samples. Verify EOS separates documents and no token ID exceeds the model vocabulary. Keep the source-level split and source checksums with the experiment. This current pilot pipeline is not yet a full immutable dataset-manifest workflow.
+Inspect token counts, document lengths, language/domain balance, duplicate rate and decoded samples. Verify EOS separates documents and no token ID exceeds the model vocabulary. Preserve corpus report.json, split hashes and the prepare_data manifest with the experiment.
 
 ## 5. Controlled pretraining pilot
 
