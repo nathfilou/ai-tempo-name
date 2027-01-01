@@ -55,7 +55,12 @@ def test_cpu_and_gpu_profiles_are_distinct_and_hardware_safe():
     gpu = load_config("pretrain_gpu.yaml")
     assert cpu["runtime"]["device"] == "cpu"
     assert cpu["training"]["precision"] == "fp32"
-    assert cpu["model"]["max_seq_len"] < gpu["model"]["max_seq_len"]
+    for key in ("vocab_size", "max_seq_len", "dim", "n_layers", "n_heads", "n_kv_heads", "multiple_of", "tie_embeddings"):
+        assert cpu["model"][key] == gpu["model"][key]
+    assert cpu["model"]["max_seq_len"] == 1024
+    assert cpu["model"]["dim"] == 384
+    assert cpu["model"]["n_layers"] == 8
+    assert cpu["model"]["gradient_checkpointing"] is True
     assert gpu["runtime"]["device"] == "cuda"
     assert gpu["training"]["batch_size"] == 1
     assert gpu["model"]["gradient_checkpointing"] is True
