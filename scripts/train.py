@@ -17,8 +17,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="configs/tiny.yaml")
     parser.add_argument("--out", default="runs/tiny")
-    parser.add_argument("--resume", default=None)
+    parser.add_argument("--resume", default=None, help="Resume model, optimizer and RNG state.")
+    parser.add_argument("--init-from", default=None, help="Initialize model weights only from a compatible checkpoint.")
     args = parser.parse_args()
+    if args.resume and args.init_from:
+        parser.error("--resume and --init-from cannot be used together.")
     cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
     tc, mc, dc = cfg["training"], cfg["model"], cfg["data"]
 
@@ -158,6 +161,12 @@ def main():
         if device.type == "cuda" and "cuda_rng" in state:
             torch.cuda.set_rng_state_all(state["cuda_rng"])
         print(f"Resuming at step {start_step}")
+    elif args.init_from:
+        state = torch.load(args.init_from, map_location=device, weights_only=False)
+        if state.get("config") != mc:
+            raise ValueError("Initialization checkpoint model config does not match the selected config")
+        model.load_state_dict(state["model"])
+        print(f"Initialized model weights from {args.init_from}; optimizer starts fresh.")
 
     if tc.get("compile", False) and hasattr(torch, "compile"):
         print("Compiling model (first step will take longer)...")
