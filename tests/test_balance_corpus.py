@@ -43,7 +43,7 @@ def test_custom_targets_and_domain_balancing(tmp_path, monkeypatch):
         "balance_corpus.py", "--input", str(source), "--output", str(output),
         "--report", str(report_path), "--balance-domains",
         "--language-target", "fr=0.6,en=0.4",
-        "--domain-target", "code=0.5,science=0.5",
+        "--domain-target", "code=0.5,science=0.5", "--max-docs", "40",
     ])
     main()
     report = json.loads(report_path.read_text(encoding="utf-8"))
