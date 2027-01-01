@@ -240,8 +240,13 @@ class FilouLM(nn.Module):
         if targets is not None:
             if targets.shape != input_ids.shape:
                 raise ValueError("targets must have the same shape as input_ids")
+            # -100 marks prompt / non-assistant tokens during supervised fine-tuning.
+            # PyTorch ignores them, so the model learns to generate answers rather
+            # than imitate user and system messages.
             loss = F.cross_entropy(
-                logits.reshape(-1, logits.size(-1)), targets.reshape(-1)
+                logits.reshape(-1, logits.size(-1)),
+                targets.reshape(-1),
+                ignore_index=-100,
             )
         if use_cache:
             return logits, loss, tuple(presents)
