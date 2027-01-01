@@ -11,7 +11,8 @@ def test_reads_alpaca_json_records(tmp_path):
     ], ensure_ascii=False), encoding='utf-8')
     records = list(read_documents(path))
     assert len(records) == 2
-    assert records[0][0] == 'Instruction : Explique la gravité\\nContexte : Simplement\\nRéponse : La gravité attire les objets.'
+    assert records[0][0].splitlines() == ['Instruction : Explique la gravité', 'Contexte : Simplement', 'Réponse : La gravité attire les objets.']
+Réponse : La gravité attire les objets.'
     assert records[1][1] == 'unknown'
 
 
