@@ -35,6 +35,9 @@ def test_curator_filters_duplicates_and_writes_report(tmp_path, monkeypatch):
     assert {row["language"] for row in records} == {"fr", "en"}
     assert report["statistics"]["rejection_reasons"]["exact_duplicate"] == 1
     assert report["output"]["sha256"]
+    assert report["split"]["train"]["documents"] + report["split"]["validation"]["documents"] == len(records)
+    assert Path(report["split"]["train"]["path"]).is_file()
+    assert Path(report["split"]["validation"]["path"]).is_file()
     assert report["limitations"]
 
 
