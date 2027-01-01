@@ -19,7 +19,7 @@ class FakeTokenizer:
 
 def test_chat_prompt_uses_bos_and_sft_role_prefix():
     ids = build_prompt_ids(FakeTokenizer(), "Salut")
-    assert ids == [1] + [ord(char) for char in "\\nUser: Salut\\nAssistant: "]
+    assert ids == [1] + [ord(char) for char in "\nUser: Salut\nAssistant: "]
 
 
 def test_plain_prompt_does_not_add_chat_prefix():
