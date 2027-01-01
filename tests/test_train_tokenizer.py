@@ -19,7 +19,7 @@ def test_jsonl_iterator_extracts_only_text(tmp_path):
 
 def test_jsonl_iterator_rejects_missing_text(tmp_path):
     path = tmp_path / "bad.jsonl"
-    path.write_text('{"content":"not the expected field"}\\n', encoding="utf-8")
+    path.write_text('{"content":"not the expected field"}\n', encoding="utf-8")
     with pytest.raises(ValueError, match="non-empty 'text'"):
         list(iter_training_text([path]))
 
