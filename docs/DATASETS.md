@@ -29,3 +29,17 @@ python scripts/curate_corpus.py --input data/raw/*.jsonl --output data/curated/c
 ```
 
 This tool does not approve any dataset. Register every source above only after a human has verified its publisher, revision, license, permitted training use, privacy and redistribution terms. Heuristic language labels and SimHash matches must be sampled manually. If documents from the same author/source must remain in one partition, split by that group externally rather than using the built-in per-document split.
+
+## Quality-ranked corpus balancing
+
+After curation, balance the **training partition only**. Keep validation data untouched so its natural distribution remains a useful holdout:
+
+```bash
+python scripts/balance_corpus.py --input data/curated/corpus.train.jsonl --output data/curated/corpus.train.balanced.jsonl --report data/curated/balance_report.json --seed 42
+python scripts/train_tokenizer.py --files data/curated/corpus.train.balanced.jsonl --vocab-size 8192 --output artifacts/tokenizer.json
+python scripts/prepare_data.py --train-input data/curated/corpus.train.balanced.jsonl --val-input data/curated/corpus.validation.jsonl --tokenizer artifacts/tokenizer.json --output-dir data/pretrain
+```
+
+By default, the selector keeps the largest subset that can meet equal proportions across the languages actually present. It ranks candidates within each group using a transparent heuristic based on alphabetic ratio, word count, repetition and the upstream language-confidence score. It never oversamples. Use `--max-docs N` to cap the result and `--language-target fr=0.6,en=0.4` for custom proportions.
+
+Domain counts are always reported. Add `--balance-domains` to balance language/domain combinations too, optionally specifying `--domain-target code=0.5,science=0.5`. This can discard substantial data when a combination is rare. Inspect the report before training. The score is not a factuality, usefulness, safety or license metric, and the inherited language detector remains heuristic.
