@@ -98,7 +98,8 @@ def test_evaluator_skips_unrated_rows_from_merged_corpus(tmp_path, monkeypatch):
     main()
     report = json.loads(output.read_text(encoding="utf-8"))
     assert report["overall"]["documents"] == 2
-    assert report["input"]["documents"] == 2
+    assert report["input"]["documents"] == 3
+    assert report["input"]["rated_documents"] == 2
 
 
 def test_evaluator_rejects_review_id_that_does_not_match_text(tmp_path, monkeypatch):
