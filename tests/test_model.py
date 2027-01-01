@@ -197,7 +197,7 @@ def test_top_p_keeps_only_the_probability_mass_needed(monkeypatch):
     captured = {}
 
     def fake_forward(input_ids, targets=None, past_key_values=None, use_cache=False):
-        logits = torch.zeros(1, input_ids.size(1), cfg.vocab_size)
+        logits = torch.full((1, input_ids.size(1), cfg.vocab_size), -100.0)
         logits[:, -1, :4] = torch.tensor([5.0, 4.0, 3.0, 2.0])
         return logits, None, ()
 
