@@ -76,7 +76,7 @@ python scripts/train.py --config configs/sft.yaml --out runs/sft --init-from run
 
 Only resume from a checkpoint whose model configuration exactly matches the selected profile. For CPU, use `configs/sft_cpu.yaml` with a CPU-pretrained checkpoint; for the larger GPU model, use `configs/sft.yaml`. SFT improves instruction-following behavior; it does not replace large-scale pretraining or supply broad knowledge by itself.
 
-For inference, `scripts/generate.py` supports nucleus sampling (`--top-p`), repetition control (`--repetition-penalty`), device selection (`--device auto|cpu|cuda`), mixed precision (`--precision auto|fp32|fp16|bf16`) and CPU thread selection (`--threads`). Use `--chat` to format a prompt as a User/Assistant exchange with the same BOS and role prefix used by the SFT data pipeline. Example:
+For inference, `scripts/generate.py` supports nucleus sampling (`--top-p`), repetition control (`--repetition-penalty`), device selection (`--device auto|cpu|cuda`), mixed precision (`--precision auto|fp32|fp16|bf16`) and CPU thread selection (`--threads`). CPU inference also offers optional dynamic INT8 quantization (`--quantize-int8`) to reduce Linear-layer memory use; measure it against FP32 because speed and quality effects depend on the processor. Use `--chat` to format a prompt as a User/Assistant exchange with the same BOS and role prefix used by the SFT data pipeline. Example:
 
 ```bash
 python scripts/generate.py --checkpoint runs/sft/final.pt --prompt "Explique les fractions simplement." --chat --device auto --precision auto --top-p 0.9 --repetition-penalty 1.08
@@ -85,12 +85,12 @@ python scripts/generate.py --checkpoint runs/sft/final.pt --prompt "Explique les
 ## Controlled training protocol
 
 Hardware-specific training profiles are available:
-- CPU: `configs/pretrain_cpu.yaml` (smaller context/model, FP32, MKL-DNN and configurable CPU threads).
+- CPU: `configs/pretrain_cpu.yaml` (same 384-dimension, 8-layer, 1024-token model capacity as GPU; FP32, gradient checkpointing, MKL-DNN and configurable CPU threads).
 - CUDA GPU: `configs/pretrain_gpu.yaml` (larger context/model, BF16 when supported, gradient checkpointing and micro-batch 1 for an ~8 GB card).
 - Select explicitly with `python scripts/train.py --config configs/pretrain_cpu.yaml` or `--config configs/pretrain_gpu.yaml`. The GPU profile fails clearly if CUDA is unavailable; `--device auto` remains available to override config selection.
 - Batch extraction uses vectorized NumPy memmap gathers to reduce Python overhead. The two profiles share model code and tokenizer/data format, but have different resource budgets.
-- Matching CPU fine-tuning profiles are available as `configs/sft_cpu.yaml` and `configs/distill_cpu.yaml`; they match the smaller CPU architecture. The existing `configs/sft.yaml` and `configs/distill.yaml` match the larger GPU architecture.
-- Keep checkpoint architectures matched: a CPU checkpoint cannot be loaded with the GPU SFT config (or vice versa).
+- Matching CPU fine-tuning profiles are available as `configs/sft_cpu.yaml` and `configs/distill_cpu.yaml`. CPU and GPU profiles now use the same core model dimensions, vocabulary and context length; CPU uses FP32 and gradient checkpointing, while GPU uses BF16 where supported.
+- The CPU profile is designed for comparable model capacity and potential answer quality, not GPU-level speed. Training on CPU will take substantially longer.
 
 The first pretraining and distillation experiment configs are now separated:
 - [configs/pretrain_pilot.yaml](configs/pretrain_pilot.yaml): short, controlled pretraining pilot (not a production training budget).
