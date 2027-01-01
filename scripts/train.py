@@ -292,7 +292,8 @@ def main():
             model.parameters(), float(tc.get("grad_clip", 1.0)),
             error_if_nonfinite=False,
         )
-        if not torch.isfinite(torch.as_tensor(grad_norm)):
+        gradients_finite = bool(torch.isfinite(torch.as_tensor(grad_norm)).item())
+        if not gradients_finite and not use_fp16:
             optimizer.zero_grad(set_to_none=True)
             raise FloatingPointError(
                 f"Non-finite gradient norm at step {step}: {float(grad_norm)}"
@@ -300,7 +301,7 @@ def main():
         old_scale = scaler.get_scale()
         scaler.step(optimizer)
         scaler.update()
-        optimizer_skipped = use_fp16 and scaler.get_scale() < old_scale
+        optimizer_skipped = use_fp16 and (not gradients_finite or scaler.get_scale() < old_scale)
 
         if step % log_interval == 0:
             elapsed = time.perf_counter() - step_start
