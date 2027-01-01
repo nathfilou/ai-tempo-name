@@ -6,7 +6,6 @@ conversations are written to separate JSONL files with source provenance.
 import argparse
 import hashlib
 import json
-import random
 from pathlib import Path
 
 
