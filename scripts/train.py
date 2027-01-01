@@ -74,7 +74,7 @@ def main():
     tokenizer_sha256 = hashlib.sha256(tokenizer_path.read_bytes()).hexdigest()
     teacher = None
     if args.teacher_checkpoint:
-        teacher_state = torch.load(args.teacher_checkpoint, map_location=device, weights_only=False)
+        teacher_state = torch.load(args.teacher_checkpoint, map_location="cpu", weights_only=False)
         teacher_cfg_data = teacher_state.get("config")
         if not isinstance(teacher_cfg_data, dict):
             raise ValueError("Teacher checkpoint is missing its model config.")
@@ -185,11 +185,13 @@ def main():
 
     start_step = 0
     if args.resume:
-        state = torch.load(args.resume, map_location=device, weights_only=False)
-        model.load_state_dict(state["model"])
-        optimizer.load_state_dict(state["optimizer"])
+        state = torch.load(args.resume, map_location="cpu", weights_only=False)
         if state.get("config") != mc:
             raise ValueError("Checkpoint model config does not match the selected training config")
+        if state.get("tokenizer_sha256") != tokenizer_sha256:
+            raise ValueError("Resume checkpoint tokenizer fingerprint is missing or does not match.")
+        model.load_state_dict(state["model"])
+        optimizer.load_state_dict(state["optimizer"])
         if "scaler" in state:
             scaler.load_state_dict(state["scaler"])
         start_step = int(state["step"]) + 1
@@ -203,7 +205,7 @@ def main():
             torch.cuda.set_rng_state_all(state["cuda_rng"])
         print(f"Resuming at step {start_step}")
     elif args.init_from:
-        state = torch.load(args.init_from, map_location=device, weights_only=False)
+        state = torch.load(args.init_from, map_location="cpu", weights_only=False)
         if state.get("config") != mc:
             raise ValueError("Initialization checkpoint model config does not match the selected config")
         model.load_state_dict(state["model"])
@@ -281,12 +283,24 @@ def main():
                 scaled_loss = loss / accumulation
             scaler.scale(scaled_loss).backward()
             total_loss += loss.detach().float().item()
+        if not math.isfinite(total_loss):
+            optimizer.zero_grad(set_to_none=True)
+            raise FloatingPointError(f"Non-finite training loss at step {step}: {total_loss}")
+
         scaler.unscale_(optimizer)
         grad_norm = torch.nn.utils.clip_grad_norm_(
-            model.parameters(), float(tc.get("grad_clip", 1.0))
+            model.parameters(), float(tc.get("grad_clip", 1.0)),
+            error_if_nonfinite=False,
         )
+        if not torch.isfinite(torch.as_tensor(grad_norm)):
+            optimizer.zero_grad(set_to_none=True)
+            raise FloatingPointError(
+                f"Non-finite gradient norm at step {step}: {float(grad_norm)}"
+            )
+        old_scale = scaler.get_scale()
         scaler.step(optimizer)
         scaler.update()
+        optimizer_skipped = use_fp16 and scaler.get_scale() < old_scale
 
         if step % log_interval == 0:
             elapsed = time.perf_counter() - step_start
@@ -297,7 +311,7 @@ def main():
             print(
                 f"step={step} train_loss={total_loss / accumulation:.4f} "
                 f"grad_norm={float(grad_norm):.3f} lr={lr:.2e} "
-                f"step_time={elapsed:.2f}s{vram}"
+                f"step_time={elapsed:.2f}s skipped_update={optimizer_skipped}{vram}"
             )
 
         if eval_interval > 0 and step % eval_interval == 0:
