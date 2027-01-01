@@ -13,7 +13,7 @@ def build_prompt_ids(tokenizer, prompt, chat=False):
         bos_id = tokenizer.token_to_id("[BOS]")
         if bos_id is None:
             raise ValueError("Chat mode requires a tokenizer with a [BOS] token")
-        chat_prompt = f"\\nUser: {prompt}\\nAssistant: "
+        chat_prompt = f"\nUser: {prompt}\nAssistant: "
         return [bos_id] + tokenizer.encode(
             chat_prompt, add_special_tokens=False
         ).ids
