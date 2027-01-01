@@ -1,15 +1,15 @@
 # CPU response-distillation profile; architecture matches pretrain_cpu.yaml.
 model:
   vocab_size: 8192
-  max_seq_len: 512
-  dim: 256
-  n_layers: 6
+  max_seq_len: 1024
+  dim: 384
+  n_layers: 8
   n_heads: 8
   n_kv_heads: 2
   multiple_of: 128
   dropout: 0.0
   tie_embeddings: true
-  gradient_checkpointing: false
+  gradient_checkpointing: true
 training:
   batch_size: 1
   gradient_accumulation_steps: 32
