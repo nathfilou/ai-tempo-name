@@ -48,7 +48,12 @@ Evaluate a Hugging Face causal model on the same prompts (optional dependencies)
 pip install -e ".[eval]"
 python scripts/evaluate_transformers.py --model MODEL_ID --out runs/baseline.json
 python scripts/compare_evaluations.py runs/evaluation.json runs/baseline.json
+
+# Compare a new checkpoint against a baseline and fail on drops > 2 percentage points
+python scripts/compare_evaluations.py runs/baseline.json runs/candidate.json --max-regression 2
 ```
+
+For regression checks, pass the baseline report first. The comparison refuses different task files or decoding settings, checks tokenizer fingerprints when comparing native FilouLM checkpoints, and prints score changes by category. `--max-regression` returns a failing exit code when the overall score or any category drops beyond the chosen percentage-point threshold.
 
 The included sample suite is a small internal diagnostic, **not an official leaderboard benchmark**. For public benchmarks (MMLU, GSM8K, IFEval, ARC-Challenge, HellaSwag, TruthfulQA, FrenchBench and French Belebele), install `pip install -e ".[public-eval]"` and read [docs/PUBLIC_BENCHMARKS.md](docs/PUBLIC_BENCHMARKS.md).
 
