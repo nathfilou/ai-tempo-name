@@ -91,7 +91,7 @@ def test_evaluator_skips_unrated_rows_from_merged_corpus(tmp_path, monkeypatch):
         {"text": "rated two", "human_quality": 1,
          "quality": {"semantic_quality_proxy": 0.1}},
     ]
-    source.write_text("".join(json.dumps(row) + "\\n" for row in rows), encoding="utf-8")
+    source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     monkeypatch.setattr("sys.argv", [
         "evaluate_corpus_quality.py", "--input", str(source), "--output", str(output),
     ])
@@ -107,7 +107,7 @@ def test_evaluator_rejects_review_id_that_does_not_match_text(tmp_path, monkeypa
         "text": "some reviewed text", "review_id": "not-the-hash",
         "human_quality": 4, "quality": {"semantic_quality_proxy": 0.7},
     }
-    source.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+    source.write_text(json.dumps(row) + "\n", encoding="utf-8")
     monkeypatch.setattr("sys.argv", ["evaluate_corpus_quality.py", "--input", str(source)])
     with pytest.raises(ValueError, match="review_id does not match"):
         main()

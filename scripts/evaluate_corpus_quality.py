@@ -145,6 +145,7 @@ def main():
     source, output = Path(args.input).resolve(), Path(args.output).resolve()
     if source == output:
         parser.error("input and output paths must be different")
+    input_documents = sum(1 for line in source.open(encoding="utf-8") if line.strip())
     rows = load_ratings(source)
     languages, domains = defaultdict(list), defaultdict(list)
     for row in rows:
@@ -156,7 +157,8 @@ def main():
         "input": {
             "path": str(source),
             "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
-            "documents": len(rows),
+            "documents": input_documents,
+            "rated_documents": len(rows),
         },
         "overall": summarize(rows, args.positive_at, args.proxy_threshold),
         "by_language": {
