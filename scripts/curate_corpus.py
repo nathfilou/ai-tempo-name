@@ -148,8 +148,11 @@ def main():
         inputs.append({"path": str(path), "sha256": hashlib.sha256(raw).hexdigest(),
                        "bytes": len(raw)})
 
-    output = Path(args.output)
-    report_path = Path(args.report)
+    output = Path(args.output).resolve()
+    report_path = Path(args.report).resolve()
+    input_paths = {Path(name).resolve() for name in args.input}
+    if output in input_paths or report_path in input_paths or output == report_path:
+        parser.error("output/report paths must not overwrite an input or each other")
     output.parent.mkdir(parents=True, exist_ok=True)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     seen_exact = set()
