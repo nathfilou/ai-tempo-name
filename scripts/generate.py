@@ -7,6 +7,19 @@ from tokenizers import Tokenizer
 from filouai.model import FilouLM, ModelConfig
 
 
+def build_prompt_ids(tokenizer, prompt, chat=False):
+    """Encode a prompt using the exact role prefix used by the SFT pipeline."""
+    if chat:
+        bos_id = tokenizer.token_to_id("[BOS]")
+        if bos_id is None:
+            raise ValueError("Chat mode requires a tokenizer with a [BOS] token")
+        chat_prompt = f"\\nUser: {prompt}\\nAssistant: "
+        return [bos_id] + tokenizer.encode(
+            chat_prompt, add_special_tokens=False
+        ).ids
+    return tokenizer.encode(prompt).ids
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint", required=True)
@@ -86,20 +99,12 @@ def main():
         torch.backends.cudnn.allow_tf32 = True
 
     tokenizer = Tokenizer.from_file(args.tokenizer)
-    if args.chat:
-        bos_id = tokenizer.token_to_id("[BOS]")
-        if bos_id is None:
-            raise ValueError("Chat mode requires a tokenizer with a [BOS] token")
-        "chat_prompt = f"\nUser: {args.prompt}\nAssistant: "
-        prompt_ids = [bos_id] + tokenizer.encode(
-            chat_prompt, add_special_tokens=False
-        ).ids
-    else:
-        prompt_ids = tokenizer.encode(args.prompt).ids
+    prompt_ids = build_prompt_ids(tokenizer, args.prompt, chat=args.chat)
     if not prompt_ids:
         raise ValueError("Prompt produced no tokens")
 
     x = torch.tensor([prompt_ids], dtype=torch.long, device=device)
+    eos_id = tokenizer.token_to_id("[EOS]")
     with torch.inference_mode():
         with torch.autocast(
             device_type=device.type, dtype=amp_dtype, enabled=amp_dtype is not None
@@ -107,7 +112,7 @@ def main():
             output = model.generate(
                 x, max_new_tokens=args.tokens, temperature=args.temperature,
                 top_k=args.top_k, top_p=args.top_p,
-                repetition_penalty=args.repetition_penalty,
+                repetition_penalty=args.repetition_penalty, eos_token_id=eos_id,
             )
     print(tokenizer.decode(output[0].tolist()))
     if device.type == "cpu":
