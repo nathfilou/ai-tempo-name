@@ -305,3 +305,27 @@ class FilouLM(nn.Module):
 
     def parameter_count(self):
         return sum(parameter.numel() for parameter in self.parameters())
+
+
+
+def distillation_kl_loss(student_logits, teacher_logits, temperature=2.0, mask=None):
+    """Token-level KL(student || teacher target) with numerically stable FP32 math."""
+    if student_logits.shape != teacher_logits.shape:
+        raise ValueError("student and teacher logits must have identical shapes")
+    if student_logits.ndim != 3:
+        raise ValueError("logits must have shape [batch, sequence, vocabulary]")
+    if not math.isfinite(temperature) or temperature <= 0:
+        raise ValueError("temperature must be finite and positive")
+    student = F.log_softmax(student_logits.float() / temperature, dim=-1)
+    teacher = F.softmax(teacher_logits.detach().float() / temperature, dim=-1)
+    per_token = F.kl_div(student, teacher, reduction="none").sum(dim=-1)
+    if mask is not None:
+        if mask.shape != per_token.shape:
+            raise ValueError("distillation mask must match [batch, sequence]")
+        mask = mask.to(device=per_token.device, dtype=per_token.dtype)
+        if not torch.any(mask > 0):
+            raise ValueError("distillation mask must select at least one token")
+        loss = (per_token * mask).sum() / mask.sum()
+    else:
+        loss = per_token.mean()
+    return loss * (temperature ** 2)
