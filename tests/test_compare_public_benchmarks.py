@@ -93,3 +93,21 @@ def test_load_report_requires_actual_evaluator_schema(tmp_path):
     path.write_text('{"benchmark_suite": "test"}', encoding="utf-8")
     with pytest.raises(ValueError, match="missing report fields"):
         load_report(path)
+
+
+
+def test_comparison_rejects_dtype_mismatch():
+    baseline = public_report()
+    candidate = public_report()
+    candidate["artifacts"]["dtype"] = "bfloat16"
+    baseline["artifacts"]["dtype"] = "float16"
+    with pytest.raises(ValueError, match="dtype"):
+        validate_compatible_reports([baseline, candidate])
+
+
+def test_comparison_requires_same_metric_keys_per_task():
+    baseline = public_report()
+    candidate = public_report()
+    candidate["results"]["results"]["gsm8k"] = {"exact_match": 0.6}
+    with pytest.raises(ValueError, match="different metrics"):
+        compare_task_metrics(baseline, candidate)
