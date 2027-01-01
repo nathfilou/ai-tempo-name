@@ -58,7 +58,7 @@ def inspect_record(record, min_answer_chars, max_repeat_ratio):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, help="Raw teacher JSONL")
-    parser.add_argument("--accepted", default="data/distillation/teacher_reviewed.jsonl")
+    parser.add_argument("--accepted", default="data/distillation/teacher_candidates.jsonl")
     parser.add_argument("--rejected", default="data/distillation/teacher_rejected.jsonl")
     parser.add_argument("--report", default="data/distillation/filter_report.json")
     parser.add_argument("--min-answer-chars", type=int, default=80)
@@ -76,6 +76,8 @@ def main():
         raise FileNotFoundError(source)
     if source.resolve() in {path.resolve() for path in outputs}:
         parser.error("Input and output paths must be different")
+    if len({path.resolve() for path in outputs}) != len(outputs):
+        parser.error("Accepted, rejected and report paths must be different")
     existing = [str(path) for path in outputs if path.exists()]
     if existing and not args.overwrite:
         raise FileExistsError(
