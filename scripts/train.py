@@ -11,7 +11,7 @@ import numpy as np
 import torch
 import yaml
 
-from filouai.model import FilouLM, ModelConfig, distillation_topk_kl_loss
+from filouai.model import FilouLM, ModelConfig, distillation_kl_loss, distillation_topk_kl_loss
 
 
 def main():
@@ -19,7 +19,11 @@ def main():
     parser.add_argument("--config", default="configs/tiny.yaml")
     parser.add_argument("--out", default="runs/tiny")
     parser.add_argument("--resume", default=None, help="Resume model, optimizer and RNG state.")
-    parser.add_argument("--init-from", default=None, help="Initialize model weights only from a compatible checkpoint.")\n    parser.add_argument("--teacher-checkpoint", default=None, help="Optional FilouLM teacher checkpoint for token-level KL distillation.")\n    parser.add_argument("--kd-alpha", type=float, default=0.5, help="Weight of KL loss when a teacher is enabled (0..1).")\n    parser.add_argument("--kd-temperature", type=float, default=2.0, help="Softmax temperature for KL distillation.")
+    parser.add_argument("--init-from", default=None, help="Initialize model weights only from a compatible checkpoint.")
+    parser.add_argument("--teacher-checkpoint", default=None, help="Optional FilouLM teacher checkpoint.")
+    parser.add_argument("--kd-alpha", type=float, default=0.5, help="KL loss weight in [0, 1].")
+    parser.add_argument("--kd-temperature", type=float, default=2.0)
+    parser.add_argument("--kd-top-k", type=int, default=64, help="Teacher tokens retained per position; 0 uses full KL.")
     args = parser.parse_args()
     if args.resume and args.init_from:
         parser.error("--resume and --init-from cannot be used together.")
