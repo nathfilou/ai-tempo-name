@@ -57,6 +57,8 @@ For regression checks, pass the baseline report first. The comparison refuses di
 
 The included sample suite is a small internal diagnostic, **not an official leaderboard benchmark**. For public benchmarks (MMLU, GSM8K, IFEval, ARC-Challenge, HellaSwag, TruthfulQA, FrenchBench and French Belebele), install `pip install -e ".[public-eval]"` and read [docs/PUBLIC_BENCHMARKS.md](docs/PUBLIC_BENCHMARKS.md).
 
+Compare public benchmark reports with `python scripts/compare_public_benchmarks.py baseline.json candidate.json`. This checks that both reports use the same task list, harness version, limit, few-shot setting and seed before displaying metric deltas.
+
 ## Supervised fine-tuning
 
 The repository includes assistant-only supervised fine-tuning (SFT) for conversation JSONL. It masks system, user and tool tokens from the loss, deduplicates conversations, splits by conversation, and samples training windows containing assistant targets.
