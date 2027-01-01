@@ -35,7 +35,7 @@ python scripts/generate_teacher_data.py \
   --batch-size 1
 ```
 
-For an interrupted run, add `--resume`; existing prompt hashes are skipped. The script records the teacher ID, generation settings and prompt hash. Review and filter generated answers for correctness, relevance, safety, repetition and language quality before training. Teacher outputs are not automatically true.
+For an interrupted run, add `--resume`; existing prompt hashes are skipped. The script records the teacher ID, generation settings and prompt hash. Run the deterministic structural gate, then manually review accepted answers for correctness, relevance, safety and language quality. The gate rejects malformed, duplicate, very short and highly repetitive samples; it cannot verify facts or safety. Teacher outputs are not automatically true.
 
 ## 3. Prepare the student training files
 
