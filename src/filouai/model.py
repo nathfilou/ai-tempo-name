@@ -329,3 +329,39 @@ def distillation_kl_loss(student_logits, teacher_logits, temperature=2.0, mask=N
     else:
         loss = per_token.mean()
     return loss * (temperature ** 2)
+
+
+def distillation_topk_kl_loss(student_logits, teacher_logits, temperature=2.0, top_k=64, mask=None):
+    """Approximate KL with teacher top-k tokens and one aggregate tail bucket."""
+    if student_logits.shape != teacher_logits.shape or student_logits.ndim != 3:
+        raise ValueError("student and teacher logits must have identical [batch, seq, vocab] shapes")
+    if not math.isfinite(temperature) or temperature <= 0:
+        raise ValueError("temperature must be finite and positive")
+    vocab_size = student_logits.size(-1)
+    if not isinstance(top_k, int) or not 1 <= top_k < vocab_size:
+        raise ValueError(f"top_k must be an integer in [1, {vocab_size - 1}]")
+
+    with torch.no_grad():
+        scaled = teacher_logits.float() / temperature
+        values, ids = torch.topk(scaled, k=top_k, dim=-1)
+        top_log_probs = values - torch.logsumexp(scaled, dim=-1, keepdim=True)
+        top_probs = top_log_probs.exp()
+        tail_prob = (1.0 - top_probs.sum(dim=-1)).clamp_min(1e-8)
+
+    student_log_probs = F.log_softmax(student_logits.float() / temperature, dim=-1)
+    selected_log_probs = student_log_probs.gather(-1, ids)
+    selected_probs = selected_log_probs.exp()
+    student_tail = (1.0 - selected_probs.sum(dim=-1)).clamp_min(1e-8)
+    per_token = (top_probs * (top_log_probs - selected_log_probs)).sum(-1)
+    per_token += tail_prob * (tail_prob.log() - student_tail.log())
+
+    if mask is not None:
+        if mask.shape != per_token.shape:
+            raise ValueError("distillation mask must match [batch, sequence]")
+        weights = mask.to(device=per_token.device, dtype=per_token.dtype)
+        if not torch.any(weights > 0):
+            raise ValueError("distillation mask must select at least one token")
+        loss = (per_token * weights).sum() / weights.sum().clamp_min(1)
+    else:
+        loss = per_token.mean()
+    return loss * (temperature ** 2)
