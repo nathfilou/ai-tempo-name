@@ -86,11 +86,11 @@ python scripts/generate.py --checkpoint runs/sft/final.pt --prompt "Explique les
 
 Hardware-specific training profiles are available:
 - CPU: `configs/pretrain_cpu.yaml` (same 512-dimension, 12-layer, 16,384-vocabulary, 1024-token model capacity as GPU; FP32, gradient checkpointing, MKL-DNN and configurable CPU threads).
-- CUDA GPU: `configs/pretrain_gpu.yaml` (larger context/model, BF16 when supported, gradient checkpointing and micro-batch 1 for an ~8 GB card).
+- CUDA GPU: `configs/pretrain_gpu.yaml` (512 hidden dimensions, 12 layers, 16,384-token vocabulary, 1,024 context, about 43.8M parameters, gradient checkpointing and micro-batch 1).
 - Select explicitly with `python scripts/train.py --config configs/pretrain_cpu.yaml` or `--config configs/pretrain_gpu.yaml`. The GPU profile fails clearly if CUDA is unavailable; `--device auto` remains available to override config selection.
 - Batch extraction uses vectorized NumPy memmap gathers to reduce Python overhead. The two profiles share model code and tokenizer/data format, but have different resource budgets.
-- Matching CPU fine-tuning profiles are available as `configs/sft_cpu.yaml` and `configs/distill_cpu.yaml`. CPU and GPU profiles now use the same core model dimensions, vocabulary and context length; CPU uses FP32 and gradient checkpointing, while GPU uses BF16 where supported.
-- The CPU profile is designed for comparable model capacity and potential answer quality, not GPU-level speed. Training on CPU will take substantially longer.
+- Matching CPU fine-tuning profiles are available as `configs/sft_cpu.yaml` and `configs/distill_cpu.yaml`. CPU and GPU profiles now use the same core model dimensions, vocabulary and context length; CPU uses FP32 and gradient checkpointing; GPU uses BF16 when supported and FP16 otherwise.
+- The CPU profile is designed for comparable model capacity and potential answer quality, not GPU-level speed. The 43.8M-parameter architecture is still far smaller than a 20B model; the goal is to build a strong compact student and prove gains through training and evaluation. Training on CPU will take substantially longer.
 
 The first pretraining and distillation experiment configs are now separated:
 - [configs/pretrain_pilot.yaml](configs/pretrain_pilot.yaml): short, controlled pretraining pilot (not a production training budget).
