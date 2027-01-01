@@ -155,8 +155,13 @@ def main():
     output = Path(args.output).resolve()
     report_path = Path(args.report).resolve()
     input_paths = {Path(name).resolve() for name in args.input}
-    if output in input_paths or report_path in input_paths or output == report_path:
-        parser.error("output/report paths must not overwrite an input or each other")
+    split_paths = {
+        output.with_name(output.stem + ".train.jsonl"),
+        output.with_name(output.stem + ".validation.jsonl"),
+    }
+    output_paths = {output, report_path, *split_paths}
+    if input_paths & output_paths or len(output_paths) != 4:
+        parser.error("output, split and report paths must not overwrite inputs or each other")
     output.parent.mkdir(parents=True, exist_ok=True)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     train_path = output.with_name(output.stem + ".train.jsonl")
