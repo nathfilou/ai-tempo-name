@@ -243,12 +243,17 @@ def main():
                 chars_kept += len(text)
                 words_kept += len(words)
 
-    if kept < 2:
-        train_tmp.unlink(missing_ok=True)
-        val_tmp.unlink(missing_ok=True)
-        raise ValueError("At least two curated documents are required to create train/validation")
-    # Guarantee non-empty partitions even for tiny pilot corpora.
-    if val_count == 0:
+    # Keep an inspectable report even when filtering leaves too little data to train.
+    if kept == 0:
+        train_tmp.write_text("", encoding="utf-8")
+        val_tmp.write_text("", encoding="utf-8")
+    elif kept == 1:
+        only_line = (train_tmp if train_count else val_tmp).read_text(encoding="utf-8")
+        train_tmp.write_text(only_line, encoding="utf-8")
+        val_tmp.write_text("", encoding="utf-8")
+        train_count, val_count = 1, 0
+    # Guarantee non-empty partitions for usable tiny pilot corpora.
+    elif val_count == 0:
         lines = train_tmp.read_text(encoding="utf-8").splitlines(keepends=True)
         val_tmp.write_text(lines.pop(), encoding="utf-8")
         train_tmp.write_text("".join(lines), encoding="utf-8")
