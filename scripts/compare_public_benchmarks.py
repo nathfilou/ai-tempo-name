@@ -17,7 +17,8 @@ PROTOCOL_FIELDS = (
 
 def load_report(path):
     report = json.loads(Path(path).read_text(encoding="utf-8"))
-    missing = [key for key in (*PROTOCOL_FIELDS, "results", "backend", "artifacts") if key not in report]
+    required = (*PROTOCOL_FIELDS, "results", "backend", "artifacts")
+    missing = [key for key in required if key not in report]
     if missing:
         raise ValueError(f"{path}: missing report fields {missing}")
     if not isinstance(report["results"], dict) or not isinstance(
