@@ -39,12 +39,13 @@ def read_documents(path):
                     raise ValueError(f"{path}:{line_no}: invalid JSON") from exc
                 if not isinstance(record, dict) or not isinstance(record.get("text"), str):
                     raise ValueError(f"{path}:{line_no}: expected a JSON object with string 'text'")
-                yield record["text"]
+                domain = record.get("domain") or record.get("category") or "unknown"
+                yield record["text"], str(domain).strip().lower() or "unknown"
     else:
         raw = path.read_text(encoding="utf-8")
         for chunk in re.split(r"\n\s*\n", raw):
             if chunk.strip():
-                yield chunk
+                yield chunk, "unknown"
 
 
 def detect_language(words, text):
@@ -172,13 +173,14 @@ def main():
     near_index = NearDuplicateIndex(args.simhash_distance)
     reasons = Counter()
     languages = Counter()
+    domains = Counter()
     kept = 0
     chars_kept = words_kept = 0
     train_count = val_count = 0
     with output.open("w", encoding="utf-8") as out, train_tmp.open("w", encoding="utf-8") as train_out, val_tmp.open("w", encoding="utf-8") as val_out:
         for filename in args.input:
             path = Path(filename)
-            for doc_index, raw_text in enumerate(read_documents(path), 1):
+            for doc_index, (raw_text, domain) in enumerate(read_documents(path), 1):
                 text = normalize(raw_text)
                 if not text:
                     reasons["empty"] += 1
@@ -217,6 +219,7 @@ def main():
                 record = {
                     "text": text,
                     "language": language,
+                    "domain": domain,
                     "language_confidence_heuristic": round(confidence, 4),
                     "char_count": len(text),
                     "word_count": len(words),
@@ -240,6 +243,7 @@ def main():
                     train_count += 1
                 kept += 1
                 languages[language] += 1
+                domains[domain] += 1
                 chars_kept += len(text)
                 words_kept += len(words)
 
@@ -293,7 +297,8 @@ def main():
         },
         "statistics": {
             "documents_kept": kept, "documents_rejected": sum(reasons.values()),
-            "languages": dict(languages), "rejection_reasons": dict(reasons),
+            "languages": dict(languages), "domains": dict(domains),
+            "rejection_reasons": dict(reasons),
             "characters_kept": chars_kept, "words_kept": words_kept,
             "mean_words_per_document": round(words_kept / max(1, kept), 2),
         },
