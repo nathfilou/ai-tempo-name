@@ -39,7 +39,7 @@ scripts/curate_corpus.py performs lightweight quality filtering, French/English 
 Example:
 
     python scripts/curate_corpus.py --input data/raw/*.jsonl --output data/curated/corpus.jsonl --report data/curated/report.json --val-ratio 0.02 --seed 42
-    python scripts/train_tokenizer.py --files data/curated/corpus.train.jsonl --vocab-size 8192 --output artifacts/tokenizer.json
+    python scripts/train_tokenizer.py --files data/curated/corpus.train.jsonl --vocab-size 16384 --output artifacts/tokenizer.json
     python scripts/prepare_data.py --train-input data/curated/corpus.train.jsonl --val-input data/curated/corpus.validation.jsonl --tokenizer artifacts/tokenizer.json --output-dir data/pretrain
 
 Language detection is heuristic and can misclassify mixed, short or technical documents. SimHash can miss or falsely flag near-duplicates. Review report.json and sample documents manually; neither filtering nor hashes establish copyright, license, privacy, factuality or safety.
@@ -48,22 +48,22 @@ prepare_data.py's explicit mode also independently removes exact duplicates with
 
 ## 4. Tokenizer and corpus preparation
 
-The initial architecture uses an 8,192-token vocabulary and 1,024-token context. Once a checkpoint exists, do not retrain or edit its tokenizer.
+The current CPU/GPU training profiles use a 16,384-token vocabulary, 512 hidden dimensions, 12 layers, 8 attention heads, 4 KV heads and a 1,024-token context (about 43.8 million parameters with tied embeddings). This is still a small experimental model, not a 20B-class model. Once a checkpoint exists, do not retrain or edit its tokenizer. Once a checkpoint exists, do not retrain or edit its tokenizer.
 
 The tokenizer trainer accepts plain text and JSONL files. For the curated JSONL output, it extracts only the "text" field; always point it at the training partition only:
 
-    python scripts/train_tokenizer.py --files data/curated/corpus.train.jsonl --vocab-size 8192 --output artifacts/tokenizer.json
+    python scripts/train_tokenizer.py --files data/curated/corpus.train.jsonl --vocab-size 16384 --output artifacts/tokenizer.json
 
 Inspect token counts, document lengths, language/domain balance, duplicate rate and decoded samples. Verify EOS separates documents and no token ID exceeds the model vocabulary. Preserve corpus report.json, split hashes and the prepare_data manifest with the experiment.
 
 ## 5. Controlled pretraining pilot
 
 Use configs/pretrain_pilot.yaml only for the first pipeline and data-quality pilot:
-- 384 hidden dimension, 8 layers, 8 heads, 8,192 vocabulary, 1,024 context.
+- 512 hidden dimension, 12 layers, 8 heads, 4 KV heads, 16,384 vocabulary, 1,024 context.
 - Micro-batch 1 × gradient accumulation 32 = 32,768 tokens per optimizer update.
 - 1,000 updates process at most about 32.8 million input tokens (actual next-token targets are one token fewer per sequence).
 - Peak learning rate 3e-4, 50 warmup updates, cosine decay to 3e-5.
-- BF16 when supported, otherwise the trainer falls back to FP32.
+- BF16 when supported; otherwise FP16 on CUDA or FP32 on CPU.
 
 Run:
 
