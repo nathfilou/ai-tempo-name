@@ -1,5 +1,5 @@
 # Supervised fine-tuning stage. Start from a validated pretrained/base checkpoint
-# by adding --resume only when its checkpoint config matches this model config.
+# by adding --init-from only when its model config matches this configuration.
 model:
   vocab_size: 8192
   max_seq_len: 1024
