@@ -31,6 +31,16 @@ def test_distillation_config_matches_sft_architecture_and_uses_lower_lr():
     assert "distillation" in distill["data"]["train_bin"]
 
 
+def test_cpu_finetuning_profiles_match_cpu_pretraining_architecture():
+    pretrain = load_config("pretrain_cpu.yaml")["model"]
+    for name in ("sft_cpu.yaml", "distill_cpu.yaml"):
+        config = load_config(name)
+        assert config["model"] == pretrain
+        assert config["training"]["precision"] == "fp32"
+        assert config["training"]["batch_size"] == 1
+        assert config["training"]["gradient_accumulation_steps"] == 32
+
+
 def test_training_configs_use_supported_precision_and_positive_schedule():
     for name in ("pretrain_pilot.yaml", "distill.yaml"):
         training = load_config(name)["training"]
