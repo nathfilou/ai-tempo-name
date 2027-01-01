@@ -57,7 +57,9 @@ For regression checks, pass the baseline report first. The comparison refuses di
 
 The included sample suite is a small internal diagnostic, **not an official leaderboard benchmark**. For public benchmarks (MMLU, GSM8K, IFEval, ARC-Challenge, HellaSwag, TruthfulQA, FrenchBench and French Belebele), install `pip install -e ".[public-eval]"` and read [docs/PUBLIC_BENCHMARKS.md](docs/PUBLIC_BENCHMARKS.md).
 
-Compare public benchmark reports with `python scripts/compare_public_benchmarks.py baseline.json candidate.json`. This checks that both reports use the same task list, harness version, limit, few-shot setting and seed before displaying metric deltas.
+Compare public benchmark reports with `python scripts/compare_public_benchmarks.py baseline.json candidate.json`. This checks the actual evaluator report schema, task list, harness version, limit, few-shot setting, batch size, seed, dtype and native tokenizer fingerprints before displaying metric deltas.
+
+Pinned compact references for base and instruction-tuned tracks are listed in [`configs/benchmark_baselines.json`](configs/benchmark_baselines.json). See [`docs/PUBLIC_BENCHMARKS.md`](docs/PUBLIC_BENCHMARKS.md) for the fair-comparison protocol and 8 GB GPU settings. Hub model runs require an immutable 40-character commit SHA via `--model-revision`; mutable `main` revisions are rejected.
 
 ## Supervised fine-tuning
 
