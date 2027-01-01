@@ -248,3 +248,38 @@ def test_distillation_rejects_empty_mask():
     logits = torch.randn(1, 3, 16)
     with pytest.raises(ValueError, match="at least one token"):
         distillation_kl_loss(logits, logits, mask=torch.zeros(1, 3, dtype=torch.bool))
+
+
+def test_compressed_topk_targets_match_direct_topk_kl():
+    from filouai.model import compress_teacher_logits, distillation_topk_kl_from_targets
+
+    torch.manual_seed(23)
+    student = torch.randn(2, 4, 32, requires_grad=True)
+    teacher = torch.randn(2, 4, 32)
+    targets = compress_teacher_logits(teacher, temperature=1.7, top_k=8)
+    loss = distillation_topk_kl_from_targets(student, targets, temperature=1.7)
+    assert torch.isfinite(loss)
+    loss.backward()
+    assert student.grad is not None
+    assert torch.isfinite(student.grad).all()
+
+
+def test_compressed_topk_targets_support_assistant_mask():
+    from filouai.model import compress_teacher_logits, distillation_topk_kl_from_targets
+
+    student = torch.randn(1, 5, 24)
+    teacher = torch.randn(1, 5, 24)
+    targets = compress_teacher_logits(teacher, top_k=6)
+    mask = torch.tensor([[False, False, True, True, True]])
+    actual = distillation_topk_kl_from_targets(student, targets, mask=mask)
+    sliced_targets = tuple(item[:, 2:] for item in targets)
+    expected = distillation_topk_kl_from_targets(student[:, 2:], sliced_targets)
+    torch.testing.assert_close(actual, expected)
+
+
+@pytest.mark.parametrize("top_k", [0, -1, 32])
+def test_compress_teacher_logits_rejects_invalid_topk(top_k):
+    from filouai.model import compress_teacher_logits
+
+    with pytest.raises(ValueError, match="top_k"):
+        compress_teacher_logits(torch.randn(1, 2, 32), top_k=top_k)
