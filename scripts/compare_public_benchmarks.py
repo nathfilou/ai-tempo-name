@@ -1,4 +1,4 @@
-"""Compare public lm-evaluation-harness reports with matching protocols."""
+"""Compare public lm-evaluation-harness reports using the actual evaluator schema."""
 import argparse
 import json
 from pathlib import Path
@@ -10,19 +10,24 @@ PROTOCOL_FIELDS = (
     "tasks",
     "limit",
     "fewshot_override",
+    "batch_size",
     "seed",
 )
 
 
 def load_report(path):
     report = json.loads(Path(path).read_text(encoding="utf-8"))
-    missing = [key for key in (*PROTOCOL_FIELDS, "results") if key not in report]
+    missing = [key for key in (*PROTOCOL_FIELDS, "results", "backend", "artifacts") if key not in report]
     if missing:
         raise ValueError(f"{path}: missing report fields {missing}")
     if not isinstance(report["results"], dict) or not isinstance(
         report["results"].get("results"), dict
     ):
         raise ValueError(f"{path}: results.results must contain task metrics")
+    if not isinstance(report["artifacts"], dict):
+        raise ValueError(f"{path}: artifacts must be an object")
+    if report["backend"] == "filou" and not report["artifacts"].get("tokenizer_sha256"):
+        raise ValueError(f"{path}: native FilouLM report is missing artifacts.tokenizer_sha256")
     return report
 
 
@@ -33,6 +38,15 @@ def validate_compatible_reports(reports):
         values = {json.dumps(report[field], sort_keys=True) for report in reports}
         if len(values) != 1:
             raise ValueError(f"Reports use different {field}; comparison refused.")
+
+    # Only native FilouLM checkpoints share a tokenizer contract. HF baselines
+    # necessarily use their own tokenizers, so they are not compared here.
+    native = [report for report in reports if report["backend"] == "filou"]
+    fingerprints = {report["artifacts"].get("tokenizer_sha256") for report in native}
+    if len(native) > 1 and (None in fingerprints or len(fingerprints) != 1):
+        raise ValueError(
+            "Native FilouLM reports must have the same artifacts.tokenizer_sha256."
+        )
 
 
 def numeric_metrics(task_metrics):
@@ -64,6 +78,11 @@ def compare_task_metrics(baseline, candidate):
     return rows
 
 
+def report_name(report, fallback):
+    artifacts = report.get("artifacts", {})
+    return artifacts.get("model_id") or artifacts.get("checkpoint_sha256") or fallback
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline")
@@ -73,15 +92,9 @@ def main():
     reports = [(path, load_report(path)) for path in args.candidates]
     validate_compatible_reports([baseline, *(report for _, report in reports)])
 
-    baseline_name = baseline.get("artifacts", {}).get("model_id") or baseline.get(
-        "artifacts", {}
-    ).get("checkpoint") or args.baseline
-    print(f"Baseline: {baseline_name}")
+    print(f"Baseline: {report_name(baseline, args.baseline)}")
     for path, candidate in reports:
-        candidate_name = candidate.get("artifacts", {}).get("model_id") or candidate.get(
-            "artifacts", {}
-        ).get("checkpoint") or path
-        print(f"\nCandidate: {candidate_name}")
+        print(f"\nCandidate: {report_name(candidate, path)}")
         print("Task | Metric | Baseline | Candidate | Δ")
         print("---|---|---:|---:|---:")
         for task, metric, before, after, delta in compare_task_metrics(baseline, candidate):
