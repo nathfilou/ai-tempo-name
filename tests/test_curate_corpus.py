@@ -1,14 +1,16 @@
 import json
 from pathlib import Path
 
-from scripts.curate_corpus import main, simhash64, hamming_distance
+from scripts.curate_corpus import main, NearDuplicateIndex
 
 
 def test_simhash_near_duplicate_detection():
-    base = ("The quick brown fox jumps over the lazy dog and then runs through the forest "
-            "while birds sing in the bright morning sunlight. " * 4)
-    changed = base.replace("quick brown fox", "quick brown wolf")
-    assert hamming_distance(simhash64(base), simhash64(changed)) <= 8
+    base = ("the model learns language from clean and diverse data while the system "
+            "produces complete useful sentences for reliable training " * 20)
+    changed = base.replace("system", "pipeline", 1)
+    index = NearDuplicateIndex(threshold=3)
+    assert index.add_or_match(base) is False
+    assert index.add_or_match(changed) is True
 
 
 def test_curator_filters_duplicates_and_writes_report(tmp_path, monkeypatch):
