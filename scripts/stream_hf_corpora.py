@@ -9,8 +9,6 @@ import json
 import random
 from pathlib import Path
 
-from datasets import load_dataset
-from huggingface_hub import HfApi
 
 LUCIOLE = "OpenLLM-France/Luciole-Training-Dataset"
 TRANSLATION = "OpenLLM-France/Translation-Instruct"
@@ -61,6 +59,7 @@ def alpaca_messages(record):
 
 def load_revision(repo_id):
     try:
+        from huggingface_hub import HfApi
         info = HfApi().dataset_info(repo_id, repo_type="dataset")
         return info.sha or "main"
     except Exception as exc:
@@ -106,6 +105,8 @@ def main():
     )
     for path in (pretrain_path, sft_path, manifest_path):
         path.parent.mkdir(parents=True, exist_ok=True)
+
+    from datasets import load_dataset
 
     revisions = {LUCIOLE: load_revision(LUCIOLE),
                  TRANSLATION: load_revision(TRANSLATION)}
