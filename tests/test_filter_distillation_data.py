@@ -50,7 +50,7 @@ def test_cli_outputs_accepted_rejected_and_report(tmp_path):
     report = tmp_path / "report.json"
     records = [valid_record(), valid_record("Non.")]
     source.write_text(
-        "".join(json.dumps(item, ensure_ascii=False) + "\\n" for item in records),
+        "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in records),
         encoding="utf-8",
     )
     from scripts.filter_distillation_data import main
