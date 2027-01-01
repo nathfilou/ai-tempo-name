@@ -11,7 +11,6 @@ import argparse
 import hashlib
 import json
 import random
-import re
 import unicodedata
 from pathlib import Path
 
