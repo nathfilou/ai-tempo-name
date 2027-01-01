@@ -255,13 +255,20 @@ class FilouLM(nn.Module):
         return logits, loss
 
     @torch.no_grad()
-    def generate(self, input_ids, max_new_tokens=100, temperature=0.8, top_k=50, eos_token_id=None):
+    def generate(
+        self, input_ids, max_new_tokens=100, temperature=0.8, top_k=50,
+        eos_token_id=None, top_p=1.0, repetition_penalty=1.0,
+    ):
         if max_new_tokens < 0:
             raise ValueError("max_new_tokens must be non-negative")
         if not math.isfinite(temperature) or temperature < 0:
             raise ValueError("temperature must be finite and non-negative")
         if top_k is not None and (not isinstance(top_k, int) or top_k < 0):
             raise ValueError("top_k must be a non-negative integer or None")
+        if not math.isfinite(top_p) or not 0 < top_p <= 1:
+            raise ValueError("top_p must be finite and in (0, 1]")
+        if not math.isfinite(repetition_penalty) or repetition_penalty <= 0:
+            raise ValueError("repetition_penalty must be finite and positive")
         if input_ids.ndim != 2 or input_ids.size(1) == 0:
             raise ValueError("input_ids must have shape [batch, non-empty sequence]")
         if max_new_tokens == 0:
@@ -279,12 +286,31 @@ class FilouLM(nn.Module):
                     next_id = next_logits.argmax(dim=-1, keepdim=True)
                 else:
                     next_logits = next_logits / temperature
+                    if repetition_penalty != 1.0:
+                        seen = torch.zeros_like(next_logits, dtype=torch.bool)
+                        seen.scatter_(1, context_ids, True)
+                        penalized = torch.where(
+                            next_logits < 0,
+                            next_logits * repetition_penalty,
+                            next_logits / repetition_penalty,
+                        )
+                        next_logits = torch.where(seen, penalized, next_logits)
                     if top_k:
                         k = min(int(top_k), next_logits.size(-1))
                         threshold = torch.topk(next_logits, k, dim=-1).values[:, -1, None]
                         next_logits = next_logits.masked_fill(
                             next_logits < threshold, -float("inf")
                         )
+                    if top_p < 1.0:
+                        sorted_logits, sorted_indices = torch.sort(
+                            next_logits, descending=True, dim=-1
+                        )
+                        sorted_probs = F.softmax(sorted_logits, dim=-1)
+                        cumulative_probs = sorted_probs.cumsum(dim=-1)
+                        remove = (cumulative_probs - sorted_probs) >= top_p
+                        sorted_logits = sorted_logits.masked_fill(remove, -float("inf"))
+                        filtered_logits = torch.full_like(next_logits, -float("inf"))
+                        next_logits = filtered_logits.scatter(1, sorted_indices, sorted_logits)
                     next_id = torch.multinomial(F.softmax(next_logits, dim=-1), num_samples=1)
                 generated_tokens.append(next_id)
                 if eos_token_id is not None and bool((next_id == eos_token_id).all()):
