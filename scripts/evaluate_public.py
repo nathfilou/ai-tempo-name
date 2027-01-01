@@ -40,6 +40,17 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+def validate_model_revision(model, revision):
+    """Require immutable Hub SHAs while allowing local model directories."""
+    if Path(model).exists():
+        return
+    if not revision or not re.fullmatch(r"[0-9a-fA-F]{40}", revision):
+        raise ValueError(
+            "--model-revision must be an immutable 40-character Hub commit SHA "
+            "when --model is a Hub model ID."
+        )
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backend", choices=("filou", "hf"), default="filou")
@@ -72,12 +83,11 @@ def main():
         raise SystemExit("--checkpoint is required for --backend filou")
     if args.backend == "hf" and not args.model:
         raise SystemExit("--model is required for --backend hf")
-    if args.backend == "hf" and not Path(args.model).exists():
-        if not args.model_revision or not re.fullmatch(r"[0-9a-fA-F]{40}", args.model_revision):
-            raise SystemExit(
-                "--model-revision must be an immutable 40-character Hub commit SHA "
-                "when --model is a Hub model ID. See configs/benchmark_baselines.json."
-            )
+    if args.backend == "hf":
+        try:
+            validate_model_revision(args.model, args.model_revision)
+        except ValueError as exc:
+            raise SystemExit(f"{exc} See configs/benchmark_baselines.json.") from exc
     if any("humaneval" in task.lower() or "mbpp" in task.lower() for task in args.tasks):
         if not args.allow_unsafe_code:
             raise SystemExit(
@@ -106,7 +116,7 @@ def main():
             "tokenizer_sha256": sha256_file(args.tokenizer),
             "parameters": model.model.parameter_count(),
             "context_length": model.max_length,
-            "dtype": model.dtype_name,
+            "dtype": {"fp32": "float32", "fp16": "float16", "bf16": "bfloat16"}[model.dtype_name],
         }
     else:
         from lm_eval.models.huggingface import HFLM
