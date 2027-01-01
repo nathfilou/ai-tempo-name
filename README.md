@@ -60,7 +60,7 @@ See [docs/SFT.md](docs/SFT.md) for accepted data formats and the full workflow. 
 
 ```bash
 python scripts/prepare_sft_data.py --input data/raw/sft.jsonl --tokenizer artifacts/tokenizer.json --output-dir data/sft
-python scripts/train.py --config configs/sft.yaml --out runs/sft --resume runs/pretrain/final.pt
+python scripts/train.py --config configs/sft.yaml --out runs/sft --init-from runs/pretrain/final.pt
 ```
 
 Only resume from a checkpoint whose model configuration exactly matches `configs/sft.yaml`. SFT improves instruction-following behavior; it does not replace large-scale pretraining or supply broad knowledge by itself.
