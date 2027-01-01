@@ -1,0 +1,52 @@
+{"language":"fr","prompt":"Explique la différence entre une hypothèse, une théorie scientifique et une loi scientifique, avec un exemple de chaque."}
+{"language":"fr","prompt":"Un train parcourt 180 kilomètres en 2 heures et 15 minutes. Calcule sa vitesse moyenne en km/h et détaille les étapes."}
+{"language":"fr","prompt":"Explique pourquoi les saisons existent. Corrige explicitement l'idée fausse selon laquelle elles seraient dues principalement à la distance entre la Terre et le Soleil."}
+{"language":"fr","prompt":"Écris une fonction Python qui détecte si une chaîne est un palindrome en ignorant les espaces, la ponctuation et la casse. Ajoute des tests et explique sa complexité."}
+{"language":"fr","prompt":"Voici un bug : une boucle Python parcourt une liste et supprime les éléments pairs directement dans cette même liste. Explique pourquoi des éléments peuvent être ignorés et propose deux corrections."}
+{"language":"fr","prompt":"Compare TCP et UDP pour un jeu multijoueur en ligne. Présente les compromis de fiabilité, latence et ordre des paquets."}
+{"language":"fr","prompt":"Résous l'équation 3(2x - 5) = 4x + 7. Vérifie le résultat en le remplaçant dans l'équation initiale."}
+{"language":"fr","prompt":"Un magasin applique une remise de 20 %, puis une hausse de 20 % sur le prix remisé. Le prix revient-il au montant initial ? Démontre avec un exemple numérique."}
+{"language":"fr","prompt":"Explique la récursion à un débutant avec un exemple Python, puis montre comment transformer cet exemple en boucle."}
+{"language":"fr","prompt":"Un utilisateur demande une information dont tu n'es pas certain. Rédige une réponse utile qui distingue les faits connus, les hypothèses et ce qu'il faudrait vérifier."}
+{"language":"fr","prompt":"Résume ce texte en cinq points sans ajouter d'information : « Une ville a remplacé une partie de ses bus diesel par des bus électriques. Le projet comprend aussi deux dépôts de recharge. La municipalité prévoit une évaluation après un an pour mesurer les coûts, la disponibilité et les émissions. »"}
+{"language":"fr","prompt":"Explique la différence entre mémoire vive, mémoire de stockage et mémoire cache, avec une analogie simple et les limites de cette analogie."}
+{"language":"fr","prompt":"Propose un plan de diagnostic méthodique pour un PC Windows qui s'éteint brutalement pendant un jeu. Classe les vérifications du moins risqué au plus intrusif."}
+{"language":"fr","prompt":"Écris un courriel professionnel et bref pour demander un délai supplémentaire de trois jours sur un projet, sans inventer de raison."}
+{"language":"fr","prompt":"Corrige ce paragraphe en conservant son ton : « Les donnée montre que cette solution est plus efficace, mais il faut encore vérifier si elle marche dans tout les cas. » Explique les corrections."}
+{"language":"fr","prompt":"Explique comment fonctionne le DNS lorsqu'un navigateur ouvre un nom de domaine pour la première fois. Décris les étapes et le rôle du cache."}
+{"language":"fr","prompt":"Une API renvoie parfois HTTP 429. Explique ce que cela signifie et propose une stratégie de reprise avec backoff exponentiel et jitter."}
+{"language":"fr","prompt":"Compare une base SQL et une base orientée documents pour une application de gestion de serveurs de jeu. Donne des critères de choix plutôt qu'un gagnant universel."}
+{"language":"fr","prompt":"Un rectangle a un périmètre de 54 cm et une longueur de 18 cm. Calcule sa largeur et son aire, puis vérifie le périmètre."}
+{"language":"fr","prompt":"Explique pourquoi corrélation ne signifie pas causalité. Donne un exemple concret et décris une expérience qui pourrait tester la causalité."}
+{"language":"fr","prompt":"Tu reçois une consigne contradictoire : « réponds en une phrase et donne cinq exemples détaillés ». Explique brièvement le conflit et choisis une réponse raisonnable."}
+{"language":"fr","prompt":"Conçois une structure de projet Python pour un petit outil CLI extensible. Présente les dossiers, les responsabilités et deux tests importants."}
+{"language":"fr","prompt":"Explique les risques d'une sauvegarde qui n'a jamais été testée en restauration. Propose une politique de sauvegarde 3-2-1 adaptée à une petite équipe."}
+{"language":"fr","prompt":"Écris une requête SQL qui retourne les cinq catégories ayant le plus de commandes, en supposant une table orders(id, category, created_at). Explique le GROUP BY et le tri."}
+{"language":"fr","prompt":"Explique la différence entre chiffrement, hachage et encodage. Donne un cas d'utilisation correct et un mauvais usage pour chacun."}
+{"language":"fr","prompt":"Un développeur veut stocker des mots de passe en clair pour faciliter le support. Rédige une réponse qui explique le risque et propose une solution sûre."}
+{"language":"en","prompt":"Explain the difference between a hypothesis, a scientific theory, and a scientific law, with one example of each."}
+{"language":"en","prompt":"A car travels 150 miles in 2.5 hours. Calculate its average speed and show the unit conversion if expressing it in kilometres per hour."}
+{"language":"en","prompt":"Explain why seasons happen and directly address the misconception that they are mainly caused by Earth's changing distance from the Sun."}
+{"language":"en","prompt":"Write a Python function that checks whether a string is a palindrome while ignoring spaces, punctuation, and case. Include tests and time complexity."}
+{"language":"en","prompt":"A Python loop removes items from a list while iterating over that same list. Explain the failure mode and show two safe alternatives."}
+{"language":"en","prompt":"Compare TCP and UDP for a real-time multiplayer game. Discuss reliability, latency, ordering, and when each is appropriate."}
+{"language":"en","prompt":"Solve 5(3x - 2) = 4x + 16. Show the algebra and verify the result in the original equation."}
+{"language":"en","prompt":"A product is discounted by 25% and then its discounted price is increased by 25%. Does it return to the original price? Prove your answer with numbers."}
+{"language":"en","prompt":"Explain recursion to a beginner with a Python example, then rewrite the example iteratively."}
+{"language":"en","prompt":"You are unsure whether a factual claim is current. Write a helpful answer that separates known facts, assumptions, and what must be checked."}
+{"language":"en","prompt":"Summarize this text in four bullet points without adding facts: 'A town replaced some diesel buses with electric buses. The project also includes two charging depots. The city plans to evaluate costs, availability, and emissions after one year.'"}
+{"language":"en","prompt":"Explain the differences between RAM, persistent storage, and CPU cache. Use an analogy and state where the analogy breaks down."}
+{"language":"en","prompt":"Create a safe troubleshooting sequence for a Windows PC that suddenly powers off during gaming. Order checks from least invasive to most invasive."}
+{"language":"en","prompt":"Draft a concise professional email asking for a three-day project extension without inventing a reason."}
+{"language":"en","prompt":"Correct this sentence while preserving its meaning: 'The results shows this solution work better, but more tests is needed.' Explain the grammar changes."}
+{"language":"en","prompt":"Explain what happens during a DNS lookup when a browser visits a domain for the first time, including recursive resolvers and caching."}
+{"language":"en","prompt":"An API intermittently returns HTTP 429. Explain the status and design a retry policy using exponential backoff, jitter, and a retry limit."}
+{"language":"en","prompt":"Compare relational databases and document databases for a game-server management panel. Give decision criteria instead of declaring one universally better."}
+{"language":"en","prompt":"A rectangle has a perimeter of 64 cm and a length of 22 cm. Find its width and area, then verify the perimeter."}
+{"language":"en","prompt":"Explain why correlation does not imply causation. Give an example and outline an experiment that could test a causal relationship."}
+{"language":"en","prompt":"A request says 'answer in one sentence and provide five detailed examples'. Identify the conflict and produce the most useful reasonable response."}
+{"language":"en","prompt":"Design a maintainable folder structure for a small Python CLI application. Explain module responsibilities and propose two high-value tests."}
+{"language":"en","prompt":"Explain why an untested backup is not a reliable backup. Propose a practical 3-2-1 backup strategy for a small team."}
+{"language":"en","prompt":"Write a SQL query that returns the five categories with the most orders, given orders(id, category, created_at). Explain grouping and ordering."}
+{"language":"en","prompt":"Explain the difference between encryption, hashing, and encoding. Give one appropriate and one inappropriate use case for each."}
+{"language":"en","prompt":"A developer wants to store passwords in plaintext to simplify customer support. Explain the risk and propose a secure alternative."}
