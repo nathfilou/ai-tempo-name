@@ -41,6 +41,10 @@ def validate_compatible_reports(reports):
 
     # Only native FilouLM checkpoints share a tokenizer contract. HF baselines
     # necessarily use their own tokenizers, so they are not compared here.
+    dtypes = {report["artifacts"].get("dtype") for report in reports}
+    if None in dtypes or len(dtypes) != 1:
+        raise ValueError("Reports use different or missing artifacts.dtype; comparison refused.")
+
     native = [report for report in reports if report["backend"] == "filou"]
     fingerprints = {report["artifacts"].get("tokenizer_sha256") for report in native}
     if len(native) > 1 and (None in fingerprints or len(fingerprints) != 1):
@@ -69,9 +73,11 @@ def compare_task_metrics(baseline, candidate):
     for task in sorted(base_tasks):
         base_metrics = numeric_metrics(base_tasks[task])
         candidate_metrics = numeric_metrics(candidate_tasks[task])
-        common = sorted(set(base_metrics) & set(candidate_metrics))
+        if set(base_metrics) != set(candidate_metrics):
+            raise ValueError(f"Reports contain different metrics for task {task!r}")
+        common = sorted(base_metrics)
         if not common:
-            raise ValueError(f"No common numeric metrics for task {task!r}")
+            raise ValueError(f"No numeric metrics for task {task!r}")
         for metric in common:
             before, after = float(base_metrics[metric]), float(candidate_metrics[metric])
             rows.append((task, metric, before, after, after - before))
