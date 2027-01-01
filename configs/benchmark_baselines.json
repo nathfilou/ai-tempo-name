@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "purpose": "Pinned reference models for reproducible FilouAI evaluations. Parameter counts and licenses are model-card metadata, not measured FilouAI results.",
+  "tracks": {
+    "base": {
+      "description": "Compare pretrained base checkpoints with FilouLM before instruction tuning.",
+      "models": [
+        {
+          "id": "Qwen/Qwen3-0.6B-Base",
+          "revision": "da87bfb608c14b7cf20ba1ce41287e8de496c0cd",
+          "parameters": 596000000,
+          "license": "Apache-2.0",
+          "languages": "Multilingual; suitable as the primary small base reference.",
+          "priority": "primary"
+        },
+        {
+          "id": "HuggingFaceTB/SmolLM2-1.7B",
+          "revision": "effd688a12921b4cc83e3312b6feb579f70f9c71",
+          "parameters": 1710000000,
+          "license": "Apache-2.0",
+          "languages": "Primarily English; use as an English-focused size/performance reference, not as the main French baseline.",
+          "priority": "secondary"
+        }
+      ]
+    },
+    "instruct": {
+      "description": "Separate track for instruction-tuned FilouGPT checkpoints; do not compare these scores directly with the base track.",
+      "models": [
+        {
+          "id": "Qwen/Qwen3-0.6B",
+          "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+          "parameters": 752000000,
+          "license": "Apache-2.0",
+          "languages": "Multilingual, including French.",
+          "priority": "primary"
+        },
+        {
+          "id": "HuggingFaceTB/SmolLM2-1.7B-Instruct",
+          "revision": "31b70e2e869a7173562077fd711b654946d38674",
+          "parameters": 1710000000,
+          "license": "Apache-2.0",
+          "languages": "Primarily English; French scores are diagnostic only.",
+          "priority": "secondary"
+        }
+      ]
+    }
+  },
+  "recommended_runtime": {
+    "device": "cuda",
+    "dtype": "fp16",
+    "batch_size": 1,
+    "notes": [
+      "Use the same GPU, dtype, task list, few-shot configuration, harness version and seed for every candidate in one comparison.",
+      "For Qwen3-0.6B-Base, bfloat16 weights are approximately 1.2 GB; for SmolLM2-1.7B, approximately 3.4 GB. Actual peak VRAM is higher because of activations, attention and the KV cache.",
+      "Start with one model at a time and batch size 1 on an 8 GB GPU. Do not load multiple reference models simultaneously.",
+      "The 1.7B reference is a useful scale comparison, not a parameter-matched comparison."
+    ]
+  }
+}
