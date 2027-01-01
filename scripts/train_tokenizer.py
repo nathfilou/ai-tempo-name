@@ -28,7 +28,7 @@ def iter_training_text(files):
             with path.open(encoding="utf-8") as handle:
                 for line in handle:
                     if line.strip():
-                        yield line.rstrip("\\n")
+                        yield line.rstrip("\n")
 
 
 def main():
