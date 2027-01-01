@@ -178,3 +178,28 @@ def test_generation_stops_when_eos_token_is_emitted(monkeypatch):
     )
     assert generated.shape[1] == prompt.shape[1] + 1
     assert generated[0, -1].item() == eos_id
+
+
+
+def test_masked_targets_ignore_prompt_tokens_in_loss():
+    torch.manual_seed(19)
+    cfg = small_config()
+    model = FilouLM(cfg)
+    tokens = torch.randint(0, cfg.vocab_size, (2, 8))
+    targets = torch.randint(0, cfg.vocab_size, (2, 8))
+    targets[:, :5] = -100
+    logits, loss = model(tokens, targets)
+    expected = torch.nn.functional.cross_entropy(
+        logits[:, 5:, :].reshape(-1, cfg.vocab_size),
+        targets[:, 5:].reshape(-1),
+    )
+    torch.testing.assert_close(loss, expected)
+
+
+def test_all_masked_targets_are_rejected():
+    cfg = small_config()
+    model = FilouLM(cfg)
+    tokens = torch.randint(0, cfg.vocab_size, (2, 8))
+    targets = torch.full_like(tokens, -100)
+    with pytest.raises(ValueError, match="supervised token"):
+        model(tokens, targets)
