@@ -18,7 +18,7 @@ class FakeTokenizer:
 
 
 def test_chat_prompt_uses_bos_and_sft_role_prefix():
-    ids = build_prompt_ids(FakeTokenizer(), "Salut")
+    ids = build_prompt_ids(FakeTokenizer(), "Salut", chat=True)
     assert ids == [1] + [ord(char) for char in "\nUser: Salut\nAssistant: "]
 
 
