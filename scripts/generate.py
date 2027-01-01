@@ -15,6 +15,8 @@ def main():
     p.add_argument("--tokens", type=int, default=120)
     p.add_argument("--temperature", type=float, default=0.8)
     p.add_argument("--top-k", type=int, default=40)
+    p.add_argument("--top-p", type=float, default=0.9)
+    p.add_argument("--repetition-penalty", type=float, default=1.08)
     args = p.parse_args()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     state = torch.load(args.checkpoint, map_location=device, weights_only=False)
@@ -28,7 +30,11 @@ def main():
         raise ValueError("Prompt produced no tokens")
     x = torch.tensor([prompt_ids], dtype=torch.long, device=device)
     with torch.inference_mode():
-        output = model.generate(x, args.tokens, args.temperature, args.top_k)
+        output = model.generate(
+            x, max_new_tokens=args.tokens, temperature=args.temperature,
+            top_k=args.top_k, top_p=args.top_p,
+            repetition_penalty=args.repetition_penalty,
+        )
     print(tokenizer.decode(output[0].tolist()))
 
 
