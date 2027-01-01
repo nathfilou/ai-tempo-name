@@ -20,7 +20,7 @@ Add one entry per dataset or generated data source before using it.
 The repository includes `scripts/curate_corpus.py` for preparing candidate French/English text. It applies minimum-length, alphabetic-ratio and repetition filters, heuristic language identification, exact normalization and approximate SimHash near-deduplication. It writes:
 - A complete curated JSONL corpus.
 - Deterministic per-document train and validation JSONL partitions.
-- A report with input/output SHA-256 hashes, document counts, language counts, rejection reasons and limitations.
+- A report with input/output SHA-256 hashes, document counts, language counts, domain counts (from optional JSONL `domain` or `category` metadata), rejection reasons and limitations.
 
 Example:
 
