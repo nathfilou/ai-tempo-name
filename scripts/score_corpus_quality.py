@@ -58,7 +58,7 @@ def score_document(text, language):
     structure = clamp((endings * 0.7) + (min(paragraph_count, 4) / 4 * 0.3))
     fourgrams = Counter(tuple(words[i:i + 4]) for i in range(max(0, len(words) - 3)))
     repeated_phrase = any(count >= 3 for count in fourgrams.values())
-    repeated_chars = bool(re.search(r"(.)\\1{5,}", text, re.IGNORECASE))
+    repeated_chars = bool(re.search(r"(.)\1{5,}", text, re.IGNORECASE))
     repetition_penalty = 0.0 if repeated_phrase or repeated_chars else 1.0
     # Short one-sentence snippets cannot earn a high score on structure alone.
     multi_sentence = clamp(len(sentences) / 4.0)
