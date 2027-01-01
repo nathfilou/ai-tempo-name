@@ -1,58 +1,48 @@
 # Dataset provenance register
 
-Add one entry per dataset or generated data source before using it.
+The one-cell Colab workflow uses a bounded Hugging Face streaming registry. It pins each dataset to the resolved Hub commit SHA and writes the actual revision, declared license, source/config/split, purpose and selected row count to `data/streamed/sources.json`. This manifest is part of every experiment record.
 
-| Dataset / source | Revision / URL | License and terms | Languages / domains | Processing | Split / checksum | Approved use |
-|---|---|---|---|---|---|---|
-| _None registered yet_ | | | | | | |
+## Automatic Colab sources
 
-## Rules
+| Dataset | Streamed selection | Purpose | Declared license |
+|---|---|---|---|
+| [OpenLLM-France/Luciole-Training-Dataset](https://huggingface.co/datasets/OpenLLM-France/Luciole-Training-Dataset) | `full` config, `fr` and `en` splits | Pretraining text | CC BY-SA 4.0 |
+| Luciole | `Aya` and `Claire` configs, French and English splits | SFT only when assistant messages exist | CC BY-SA 4.0 |
+| [OpenLLM-France/Translation-Instruct](https://huggingface.co/datasets/OpenLLM-France/Translation-Instruct) | `train` | Translation/instruction SFT | CC BY-SA 4.0 |
+| User-provided JSON/JSONL already in Drive `FilouAI/raw` | Alpaca `instruction/input/output` or `messages` records | SFT | Must be checked by the user |
 
-- Verify the original source and current terms; do not infer a license from a mirror.
-- Record whether training, evaluation, and redistribution are permitted.
-- Keep evaluation sets separate from training and tuning data.
-- Deduplicate and document filtering.
-- Do not commit raw datasets, personal data, credentials, or private conversations.
-- For synthetic data, record the teacher model, revision, prompt recipe, generation date, and applicable terms.
+The workflow streams a configurable bounded sample (default: 25,000 Luciole documents per language and 12,000 conversations per SFT source). It does not download the full multi-terabyte Luciole collection. The Hugging Face Datasets streaming API is used so examples are processed incrementally.
+
+The pretraining and SFT corpora are kept separate:
+- Continuous text from Luciole is curated, language-balanced, tokenized and used for next-token pretraining.
+- Translation and chat examples are retained only if they contain assistant messages. They are passed through `prepare_sft_data.py`, which masks user/system tokens and supervises assistant responses only.
+- Alpaca JSON/JSONL files already stored in Drive are automatically converted to conversation records for SFT. No upload prompt appears unless `UPLOAD_LOCAL_FILES=True` is selected in the Colab cell.
+
+## Important limitations and rights review
+
+- A dataset card's declared license is recorded as provenance, not independently verified legal advice. Luciole aggregates many underlying sources; check its current card and source-level terms before commercial use or redistribution.
+- CC BY-SA 4.0 and ODC-BY have attribution/share-alike or database obligations that must be assessed for the intended distribution and jurisdiction.
+- The language split comes from the upstream dataset; it is not an independent language-quality guarantee.
+- Streaming limits control how many examples are processed, not the quality or factual correctness of those examples.
+- The heuristic quality score is not a fact checker, semantic evaluator, safety classifier or license checker.
+- Do not train on private messages, personal data, credentials, benchmark answers or material without training rights.
 
 ## Local corpus preparation
 
-The repository includes `scripts/curate_corpus.py` for preparing candidate French/English text. It applies minimum-length, alphabetic-ratio and repetition filters, heuristic language identification, exact normalization and approximate SimHash near-deduplication. It writes:
-- A complete curated JSONL corpus.
-- Deterministic per-document train and validation JSONL partitions.
-- A report with input/output SHA-256 hashes, document counts, language counts, domain counts (from optional JSONL `domain` or `category` metadata), rejection reasons and limitations.
-
-Example:
+For additional local corpora, use `scripts/curate_corpus.py`:
 
 ```bash
 python scripts/curate_corpus.py --input data/raw/*.jsonl --output data/curated/corpus.jsonl --report data/curated/report.json
 ```
 
-This tool does not approve any dataset. Register every source above only after a human has verified its publisher, revision, license, permitted training use, privacy and redistribution terms. Heuristic language labels and SimHash matches must be sampled manually. If documents from the same author/source must remain in one partition, split by that group externally rather than using the built-in per-document split.
+It applies minimum-length, alphabetic-ratio and repetition filters, heuristic French/English identification, exact normalization and approximate SimHash near-deduplication. It writes deterministic train/validation JSONL partitions and a report. Sample the results manually.
 
-## Quality-ranked corpus balancing
+## Reproducibility
 
-After curation, balance the **training partition only**. Keep validation data untouched so its natural distribution remains a useful holdout:
+Each Colab experiment records:
+- Hub commit SHA, dataset config, split, declared license and purpose;
+- per-source row counts and streaming limits;
+- corpus/tokenizer hashes and model configuration;
+- checkpoint and evaluation report in Google Drive.
 
-```bash
-python scripts/balance_corpus.py --input data/curated/corpus.train.jsonl --output data/curated/corpus.train.balanced.jsonl --report data/curated/balance_report.json --seed 42
-python scripts/train_tokenizer.py --files data/curated/corpus.train.balanced.jsonl --vocab-size 8192 --output artifacts/tokenizer.json
-python scripts/prepare_data.py --train-input data/curated/corpus.train.balanced.jsonl --val-input data/curated/corpus.validation.jsonl --tokenizer artifacts/tokenizer.json --output-dir data/pretrain
-```
-
-By default, the selector keeps the largest subset that can meet equal proportions across the languages actually present. It ranks candidates within each group using a transparent heuristic based on alphabetic ratio, word count, repetition and the upstream language-confidence score. It never oversamples. Use `--max-docs N` to cap the result and `--language-target fr=0.6,en=0.4` for custom proportions.
-
-Domain counts are always reported. Add `--balance-domains` to balance language/domain combinations too, optionally specifying `--domain-target code=0.5,science=0.5`. This can discard substantial data when a combination is rare. Inspect the report before training. The score is not a factuality, usefulness, safety or license metric, and the inherited language detector remains heuristic.
-
-## Linguistic quality annotation
-
-Before balancing, optionally annotate the training partition with `scripts/score_corpus_quality.py`:
-
-```bash
-python scripts/score_corpus_quality.py --input data/curated/corpus.train.jsonl --output data/curated/corpus.train.scored.jsonl --report data/curated/semantic_quality_report.json
-python scripts/balance_corpus.py --input data/curated/corpus.train.scored.jsonl --output data/curated/corpus.train.balanced.jsonl --report data/curated/balance_report.json --seed 42
-```
-
-The scorer adds `quality.semantic_quality_proxy`, component scores, document statistics and warning flags. By default it annotates without filtering. An optional `--min-semantic-score 0.45` applies a threshold, but this should only be used after manually reviewing representative samples and the report. The balancing ranker uses the proxy as 30% of its score when present; otherwise it retains its previous ranking.
-
-Despite the name, this is **not genuine semantic understanding**: it uses lexical diversity, French/English function words, discourse connectors, sentence structure and repetition heuristics. It cannot identify false, irrelevant or misleading content reliably. Concise answers, dialogue, poetry, code and technical lists may be undervalued. Never use it as the sole filter or as a substitute for human review.
+Raw datasets and model weights must not be committed to Git.
