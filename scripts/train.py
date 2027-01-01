@@ -11,7 +11,7 @@ import numpy as np
 import torch
 import yaml
 
-from filouai.model import FilouLM, ModelConfig, distillation_kl_loss, distillation_topk_kl_loss
+from filouai.model import FilouLM, ModelConfig, compress_teacher_logits, distillation_kl_loss, distillation_topk_kl_from_targets
 
 
 def main():
@@ -255,19 +255,28 @@ def main():
         step_start = time.perf_counter()
         for _ in range(accumulation):
             inputs, targets = batch(train, train_labels, train_supervised)
+            teacher_targets = None
+            teacher_logits = None
+            if teacher is not None:
+                with torch.no_grad(), torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+                    teacher_logits, _ = teacher(inputs)
+                    if args.kd_top_k:
+                        teacher_targets = compress_teacher_logits(
+                            teacher_logits, args.kd_temperature, args.kd_top_k
+                        )
+                        del teacher_logits
             with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
                 student_logits, loss = model(inputs, targets)
                 if teacher is not None:
-                    with torch.no_grad():
-                        teacher_logits, _ = teacher(inputs)
                     kd_mask = None if train_labels is None else (targets != -100)
-                    kd_fn = distillation_topk_kl_loss
-                    kd_loss = kd_fn(
-                        student_logits, teacher_logits, args.kd_temperature,
-                        args.kd_top_k or (model_cfg.vocab_size - 1), kd_mask,
-                    ) if args.kd_top_k else distillation_kl_loss(
-                        student_logits, teacher_logits, args.kd_temperature, kd_mask
-                    )
+                    if args.kd_top_k:
+                        kd_loss = distillation_topk_kl_from_targets(
+                            student_logits, teacher_targets, args.kd_temperature, kd_mask
+                        )
+                    else:
+                        kd_loss = distillation_kl_loss(
+                            student_logits, teacher_logits, args.kd_temperature, kd_mask
+                        )
                     loss = (1.0 - args.kd_alpha) * loss + args.kd_alpha * kd_loss
                 scaled_loss = loss / accumulation
             scaler.scale(scaled_loss).backward()
