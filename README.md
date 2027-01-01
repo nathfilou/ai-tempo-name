@@ -74,7 +74,13 @@ python scripts/prepare_sft_data.py --input data/raw/sft.jsonl --tokenizer artifa
 python scripts/train.py --config configs/sft.yaml --out runs/sft --init-from runs/pretrain/final.pt
 ```
 
-Only resume from a checkpoint whose model configuration exactly matches `configs/sft.yaml`. SFT improves instruction-following behavior; it does not replace large-scale pretraining or supply broad knowledge by itself.
+Only resume from a checkpoint whose model configuration exactly matches the selected profile. For CPU, use `configs/sft_cpu.yaml` with a CPU-pretrained checkpoint; for the larger GPU model, use `configs/sft.yaml`. SFT improves instruction-following behavior; it does not replace large-scale pretraining or supply broad knowledge by itself.
+
+For inference, `scripts/generate.py` supports nucleus sampling (`--top-p`), repetition control (`--repetition-penalty`), device selection (`--device auto|cpu|cuda`), mixed precision (`--precision auto|fp32|fp16|bf16`) and CPU thread selection (`--threads`). Use `--chat` to format a prompt as a User/Assistant exchange with the same BOS and role prefix used by the SFT data pipeline. Example:
+
+```bash
+python scripts/generate.py --checkpoint runs/sft/final.pt --prompt "Explique les fractions simplement." --chat --device auto --precision auto --top-p 0.9 --repetition-penalty 1.08
+```
 
 ## Controlled training protocol
 
@@ -83,6 +89,8 @@ Hardware-specific training profiles are available:
 - CUDA GPU: `configs/pretrain_gpu.yaml` (larger context/model, BF16 when supported, gradient checkpointing and micro-batch 1 for an ~8 GB card).
 - Select explicitly with `python scripts/train.py --config configs/pretrain_cpu.yaml` or `--config configs/pretrain_gpu.yaml`. The GPU profile fails clearly if CUDA is unavailable; `--device auto` remains available to override config selection.
 - Batch extraction uses vectorized NumPy memmap gathers to reduce Python overhead. The two profiles share model code and tokenizer/data format, but have different resource budgets.
+- Matching CPU fine-tuning profiles are available as `configs/sft_cpu.yaml` and `configs/distill_cpu.yaml`; they match the smaller CPU architecture. The existing `configs/sft.yaml` and `configs/distill.yaml` match the larger GPU architecture.
+- Keep checkpoint architectures matched: a CPU checkpoint cannot be loaded with the GPU SFT config (or vice versa).
 
 The first pretraining and distillation experiment configs are now separated:
 - [configs/pretrain_pilot.yaml](configs/pretrain_pilot.yaml): short, controlled pretraining pilot (not a production training budget).
