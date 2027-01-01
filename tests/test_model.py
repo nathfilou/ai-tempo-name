@@ -203,3 +203,48 @@ def test_all_masked_targets_are_rejected():
     targets = torch.full_like(tokens, -100)
     with pytest.raises(ValueError, match="supervised token"):
         model(tokens, targets)
+
+
+def test_distillation_kl_is_zero_for_identical_logits():
+    from filouai.model import distillation_kl_loss
+
+    logits = torch.randn(2, 5, 128)
+    loss = distillation_kl_loss(logits, logits, temperature=2.0)
+    assert loss.item() < 1e-6
+
+
+def test_distillation_kl_mask_ignores_prompt_positions():
+    from filouai.model import distillation_kl_loss
+
+    student = torch.randn(2, 6, 128)
+    teacher = torch.randn(2, 6, 128)
+    mask = torch.tensor([[0, 0, 1, 1, 1, 1], [0, 0, 0, 1, 1, 1]], dtype=torch.bool)
+    actual = distillation_kl_loss(student, teacher, temperature=1.5, mask=mask)
+    expected = distillation_kl_loss(
+        student[:, 2:, :], teacher[:, 2:, :], temperature=1.5
+    )
+    torch.testing.assert_close(actual, expected)
+
+
+@pytest.mark.parametrize("temperature", [0, -1, float("inf")])
+def test_distillation_rejects_invalid_temperature(temperature):
+    from filouai.model import distillation_kl_loss
+
+    logits = torch.randn(1, 3, 16)
+    with pytest.raises(ValueError, match="temperature"):
+        distillation_kl_loss(logits, logits, temperature=temperature)
+
+
+def test_distillation_rejects_mismatched_logits():
+    from filouai.model import distillation_kl_loss
+
+    with pytest.raises(ValueError, match="identical shapes"):
+        distillation_kl_loss(torch.randn(1, 3, 16), torch.randn(1, 3, 17))
+
+
+def test_distillation_rejects_empty_mask():
+    from filouai.model import distillation_kl_loss
+
+    logits = torch.randn(1, 3, 16)
+    with pytest.raises(ValueError, match="at least one token"):
+        distillation_kl_loss(logits, logits, mask=torch.zeros(1, 3, dtype=torch.bool))
