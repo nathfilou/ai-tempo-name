@@ -80,3 +80,16 @@ def test_quality_ranking_prefers_substantive_non_repetitive_text(tmp_path, monke
     main()
     selected = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
     assert all(row["quality"]["alpha_ratio"] == 1.0 for row in selected)
+
+
+def test_domain_balancing_rejects_empty_language_domain_strata(tmp_path, monkeypatch):
+    rows = [record(f"fr code {i}", "fr", "code") for i in range(5)]
+    rows += [record(f"en science {i}", "en", "science") for i in range(5)]
+    source, output, report_path = tmp_path / "in.jsonl", tmp_path / "out.jsonl", tmp_path / "report.json"
+    source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    monkeypatch.setattr("sys.argv", [
+        "balance_corpus.py", "--input", str(source), "--output", str(output),
+        "--report", str(report_path), "--balance-domains",
+    ])
+    with pytest.raises(ValueError, match="empty strata"):
+        main()
