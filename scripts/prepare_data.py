@@ -1,8 +1,10 @@
-"""Encode independent documents and split by document to prevent validation leakage."""
+"""Prepare leak-resistant pretraining streams with explicit splits and provenance."""
 import argparse
+import hashlib
 import json
 import random
 import re
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -20,63 +22,140 @@ def read_documents(path: Path):
                 except json.JSONDecodeError as exc:
                     raise ValueError(f"{path}:{line_number}: invalid JSON") from exc
                 value = record.get("text") if isinstance(record, dict) else None
-                if isinstance(value, str) and value.strip():
-                    yield value.strip()
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError(f"{path}:{line_number}: expected a non-empty text field")
+                yield value.strip()
     else:
         text = path.read_text(encoding="utf-8").strip()
-        # Blank-line separated paragraphs become independent samples, allowing a single
-        # plain-text corpus to be split without placing its tail in validation.
         for document in re.split(r"\n\s*\n", text):
             if document.strip():
                 yield document.strip()
 
 
+def normalized_digest(document: str) -> str:
+    normalized = unicodedata.normalize("NFKC", document)
+    normalized = " ".join(normalized.split()).casefold()
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def load_partition(paths):
+    documents, seen, duplicates, file_records = [], set(), 0, []
+    for name in paths:
+        path = Path(name)
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        raw = path.read_bytes()
+        file_records.append({"path": str(path), "sha256": hashlib.sha256(raw).hexdigest(),
+                             "bytes": len(raw)})
+        for document in read_documents(path):
+            digest = normalized_digest(document)
+            if digest in seen:
+                duplicates += 1
+                continue
+            seen.add(digest)
+            documents.append(document)
+    return documents, seen, duplicates, file_records
+
+
+def encode_documents(documents, tokenizer, eos_id):
+    token_ids = []
+    for document in documents:
+        encoded = tokenizer.encode(document).ids
+        if encoded:
+            token_ids.extend(encoded)
+            token_ids.append(eos_id)
+    if not token_ids:
+        raise ValueError("A data partition encoded to zero tokens")
+    return token_ids
+
+
+def write_tokens(token_ids, path):
+    dtype = np.uint32 if max(token_ids) > 65535 else np.uint16
+    np.asarray(token_ids, dtype=dtype).tofile(path)
+    return {"tokens": len(token_ids), "dtype": str(np.dtype(dtype)),
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "bytes": path.stat().st_size}
+
+
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--input", nargs="+", required=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--input", nargs="+", help="Legacy input; documents are split by seed")
+    source.add_argument("--train-input", nargs="+", help="Pre-separated training files")
+    parser.add_argument("--val-input", nargs="+", help="Required with --train-input")
     parser.add_argument("--tokenizer", default="artifacts/tokenizer.json")
     parser.add_argument("--output-dir", default="data")
     parser.add_argument("--val-ratio", type=float, default=0.02)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
-    if not 0 < args.val_ratio < 0.5:
-        raise ValueError("val-ratio must be > 0 and < 0.5")
+    explicit = args.train_input is not None
+    if explicit and not args.val_input:
+        parser.error("--val-input is required with --train-input")
+    if not explicit and args.val_input:
+        parser.error("--val-input can only be used with --train-input")
+    if not explicit and not 0 < args.val_ratio < 0.5:
+        parser.error("--val-ratio must be > 0 and < 0.5")
 
-    tokenizer = Tokenizer.from_file(args.tokenizer)
+    tokenizer_path = Path(args.tokenizer)
+    if not tokenizer_path.is_file():
+        raise FileNotFoundError(tokenizer_path)
+    tokenizer_bytes = tokenizer_path.read_bytes()
+    tokenizer = Tokenizer.from_file(str(tokenizer_path))
     eos_id = tokenizer.token_to_id("[EOS]")
     if eos_id is None:
         raise ValueError("Tokenizer must define the [EOS] special token")
 
-    documents = []
-    for name in args.input:
-        path = Path(name)
-        if not path.is_file():
-            raise FileNotFoundError(path)
-        documents.extend(read_documents(path))
-    if len(documents) < 2:
-        raise ValueError("At least two independent documents are required for a leak-free split")
-
-    order = list(range(len(documents)))
-    random.Random(args.seed).shuffle(order)
-    val_count = max(1, round(len(order) * args.val_ratio))
-    val_indices = set(order[:val_count])
-    train_ids, val_ids = [], []
-    for index, document in enumerate(documents):
-        encoded = tokenizer.encode(document).ids + [eos_id]
-        (val_ids if index in val_indices else train_ids).extend(encoded)
-
-    if not train_ids or not val_ids:
-        raise ValueError("Split produced an empty partition")
-    if max(train_ids + val_ids) > 65535:
-        dtype = np.uint32
+    if explicit:
+        train_docs, train_hashes, train_duplicates, train_files = load_partition(args.train_input)
+        val_docs, val_hashes, val_duplicates, val_files = load_partition(args.val_input)
+        overlap = train_hashes & val_hashes
+        if overlap:
+            raise ValueError(f"Train/validation leakage: {len(overlap)} exact normalized "
+                             "document(s) appear in both partitions")
+        split_method = "explicit_files"
     else:
-        dtype = np.uint16
+        docs, _, duplicates, input_files = load_partition(args.input)
+        if len(docs) < 2:
+            raise ValueError("At least two unique documents are required for a leak-free split")
+        order = list(range(len(docs)))
+        random.Random(args.seed).shuffle(order)
+        val_count = max(1, round(len(order) * args.val_ratio))
+        val_indices = set(order[:val_count])
+        train_docs = [doc for i, doc in enumerate(docs) if i not in val_indices]
+        val_docs = [doc for i, doc in enumerate(docs) if i in val_indices]
+        train_duplicates, val_duplicates = duplicates, 0
+        train_files = val_files = input_files
+        split_method = "seeded_document_split"
+
+    if not train_docs or not val_docs:
+        raise ValueError("Both train and validation partitions must contain documents")
+    train_ids = encode_documents(train_docs, tokenizer, eos_id)
+    val_ids = encode_documents(val_docs, tokenizer, eos_id)
     output = Path(args.output_dir)
     output.mkdir(parents=True, exist_ok=True)
-    np.asarray(train_ids, dtype=dtype).tofile(output / "train.bin")
-    np.asarray(val_ids, dtype=dtype).tofile(output / "val.bin")
-    print(f"documents={len(documents)} train_tokens={len(train_ids):,} val_tokens={len(val_ids):,}")
-    print(f"storage_dtype={np.dtype(dtype)}")
+    train_meta = write_tokens(train_ids, output / "train.bin")
+    val_meta = write_tokens(val_ids, output / "val.bin")
+    manifest = {
+        "schema_version": 1, "split_method": split_method,
+        "seed": args.seed if not explicit else None,
+        "validation_ratio": args.val_ratio if not explicit else None,
+        "tokenizer": {"path": str(tokenizer_path),
+                      "sha256": hashlib.sha256(tokenizer_bytes).hexdigest(),
+                      "vocab_size": tokenizer.get_vocab_size()},
+        "inputs": {"train": train_files, "validation": val_files},
+        "partitions": {
+            "train": {"documents": len(train_docs), "duplicates_removed": train_duplicates,
+                      **train_meta},
+            "validation": {"documents": len(val_docs), "duplicates_removed": val_duplicates,
+                           **val_meta}},
+        "deduplication": "exact NFKC + whitespace normalization + casefold SHA-256",
+        "near_deduplication": False}
+    manifest_path = output / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+                             encoding="utf-8")
+    print(f"split={split_method} train_documents={len(train_docs)} val_documents={len(val_docs)}")
+    print(f"train_tokens={len(train_ids):,} val_tokens={len(val_ids):,}")
+    print(f"manifest={manifest_path}")
 
 
 if __name__ == "__main__":
