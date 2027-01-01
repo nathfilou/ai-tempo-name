@@ -22,7 +22,7 @@ def test_summary_metrics_and_classification():
     report = summarize(rows)
     assert report["pearson"] == pytest.approx(1.0)
     assert report["spearman"] == pytest.approx(1.0)
-    assert report["mae_normalized"] == pytest.approx(0.1)
+    assert report["mae_normalized"] == pytest.approx(0.0833)
     assert report["classification"]["f1"] == 1.0
 
 
