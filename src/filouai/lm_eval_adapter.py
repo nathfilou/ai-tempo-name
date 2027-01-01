@@ -69,9 +69,8 @@ class FilouLMEval(TemplateLM):
         self._warned_context_truncation = False
 
         self.tokenizer = Tokenizer.from_file(str(self.tokenizer_path))
-        vocab = self.tokenizer.get_vocab()
-        self._bos_id = vocab.get("[BOS]")
-        self._eos_id = vocab.get("[EOS]")
+        self._bos_id = self.tokenizer.token_to_id("[BOS]")
+        self._eos_id = self.tokenizer.token_to_id("[EOS]")
         if self._bos_id is None or self._eos_id is None:
             raise ValueError("Tokenizer must define [BOS] and [EOS] special tokens")
         if self.tokenizer.get_vocab_size() != self.config.vocab_size:
