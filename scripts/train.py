@@ -3,6 +3,7 @@ import argparse
 import inspect
 import hashlib
 import math
+import os
 import random
 import time
 from pathlib import Path
@@ -17,6 +18,7 @@ from filouai.model import FilouLM, ModelConfig, compress_teacher_logits, distill
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="configs/tiny.yaml")
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default=None, help="Override the device selected by the config.")
     parser.add_argument("--out", default="runs/tiny")
     parser.add_argument("--resume", default=None, help="Resume model, optimizer and RNG state.")
     parser.add_argument("--init-from", default=None, help="Initialize model weights only from a compatible checkpoint.")
@@ -65,7 +67,31 @@ def main():
         torch.backends.cuda.matmul.allow_tf32 = True
         torch.backends.cudnn.allow_tf32 = True
 
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    runtime_cfg = cfg.get("runtime", {})
+    requested_device = args.device or runtime_cfg.get("device", "auto")
+    if requested_device == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA was explicitly requested but is not available.")
+    device = torch.device(
+        "cuda" if requested_device == "cuda" or
+        (requested_device == "auto" and torch.cuda.is_available()) else "cpu"
+    )
+    if device.type == "cpu":
+        cpu_threads = int(runtime_cfg.get("cpu_threads", max(1, (os.cpu_count() or 2) - 1)))
+        if cpu_threads <= 0:
+            raise ValueError("runtime.cpu_threads must be positive")
+        torch.set_num_threads(cpu_threads)
+        try:
+            torch.set_num_interop_threads(max(1, min(4, cpu_threads)))
+        except RuntimeError:
+            pass
+        if hasattr(torch.backends, "mkldnn"):
+            torch.backends.mkldnn.enabled = True
+        print(f"cpu_threads={torch.get_num_threads()} mkldnn={getattr(torch.backends.mkldnn, 'enabled', False)}")
+    else:
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        if hasattr(torch.backends.cuda.matmul, "allow_fp16_reduced_precision_reduction"):
+            torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = True
     model_cfg = ModelConfig(**mc)
     model = FilouLM(model_cfg).to(device)
     tokenizer_path = Path(dc.get("tokenizer", "artifacts/tokenizer.json"))
@@ -133,32 +159,29 @@ def main():
     if train_supervised is not None and (not train_supervised.size or not val_supervised.size):
         raise ValueError("Both SFT splits must contain supervised assistant tokens.")
 
+    # Vectorized memmap gather avoids Python slicing/stacking per sample.
+    offsets = np.arange(seq, dtype=np.int64)
     def batch(source, labels=None, supervised=None):
         if labels is None:
-            starts = torch.randint(0, len(source) - seq, (batch_size,)).tolist()
+            starts = np.random.randint(0, len(source) - seq, size=batch_size, dtype=np.int64)
         else:
-            # Select windows containing assistant targets. Candidate positions are
-            # precomputed once, not rescanned from the full label file every batch.
-            starts = []
-            for _ in range(batch_size):
-                position = int(supervised[np.random.randint(0, supervised.size)])
-                low = max(0, position - seq)
-                high = min(position - 1, len(source) - seq - 1)
-                if high < low:
-                    start = max(0, min(position - 1, len(source) - seq - 1))
-                else:
-                    start = int(np.random.randint(low, high + 1))
-                starts.append(start)
-        x = torch.stack([
-            torch.from_numpy(np.array(source[int(start):int(start) + seq], dtype=np.int64))
-            for start in starts
-        ])
+            positions = supervised[np.random.randint(0, supervised.size, size=batch_size)]
+            lows = np.maximum(0, positions - seq)
+            highs = np.minimum(positions - 1, len(source) - seq - 1)
+            random_offsets = (
+                np.random.random(size=batch_size) * (np.maximum(highs - lows, 0) + 1)
+            ).astype(np.int64)
+            starts = np.where(
+                highs >= lows,
+                lows + random_offsets,
+                np.maximum(0, np.minimum(positions - 1, len(source) - seq - 1)),
+            )
+        indices = starts[:, None] + offsets[None, :]
+        x_np = np.asarray(source[indices], dtype=np.int64)
         y_source = source if labels is None else labels
-        y = torch.stack([
-            torch.from_numpy(np.array(y_source[int(start) + 1:int(start) + seq + 1], dtype=np.int64))
-            for start in starts
-        ])
-        return x.to(device, non_blocking=True), y.to(device, non_blocking=True)
+        y_np = np.asarray(y_source[indices + 1], dtype=np.int64)
+        x, y = torch.from_numpy(x_np), torch.from_numpy(y_np)
+        return x.to(device, non_blocking=device.type == "cuda"), y.to(device, non_blocking=device.type == "cuda")
 
     # AdamW decay is applied to matrix weights, not normalization vectors.
     decay, no_decay = [], []

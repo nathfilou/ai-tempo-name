@@ -38,3 +38,16 @@ def test_training_configs_use_supported_precision_and_positive_schedule():
         assert 0 < training["warmup_steps"] < training["max_steps"]
         assert training["batch_size"] > 0
         assert training["gradient_accumulation_steps"] > 0
+
+
+def test_cpu_and_gpu_profiles_are_distinct_and_hardware_safe():
+    cpu = load_config("pretrain_cpu.yaml")
+    gpu = load_config("pretrain_gpu.yaml")
+    assert cpu["runtime"]["device"] == "cpu"
+    assert cpu["training"]["precision"] == "fp32"
+    assert cpu["model"]["max_seq_len"] < gpu["model"]["max_seq_len"]
+    assert gpu["runtime"]["device"] == "cuda"
+    assert gpu["training"]["batch_size"] == 1
+    assert gpu["model"]["gradient_checkpointing"] is True
+    assert cpu["training"]["batch_size"] * cpu["training"]["gradient_accumulation_steps"] == 32
+    assert gpu["training"]["batch_size"] * gpu["training"]["gradient_accumulation_steps"] == 32
