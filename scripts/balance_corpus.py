@@ -65,13 +65,18 @@ def quality_score(record):
     alpha = float(quality.get("alpha_ratio", 0.0))
     repetition = float(quality.get("max_word_frequency_ratio", 1.0))
     confidence = float(record.get("language_confidence_heuristic", 0.0))
+    semantic = quality.get("semantic_quality_proxy")
     words = int(record.get("word_count", len(record["text"].split())))
-    if not all(math.isfinite(x) for x in (alpha, repetition, confidence)):
+    values = (alpha, repetition, confidence) + (() if semantic is None else (float(semantic),))
+    if not all(math.isfinite(x) for x in values):
         raise ValueError("Non-finite quality metadata")
     # Prefer readable, substantive, non-repetitive documents without overvaluing
     # very long texts. Language confidence is only a weak signal.
     length_score = min(1.0, math.log1p(max(0, words)) / math.log1p(1000))
-    return 0.45 * alpha + 0.25 * (1.0 - min(1.0, repetition)) + 0.20 * length_score + 0.10 * confidence
+    base_score = 0.45 * alpha + 0.25 * (1.0 - min(1.0, repetition)) + 0.20 * length_score + 0.10 * confidence
+    if semantic is not None:
+        return 0.70 * base_score + 0.30 * max(0.0, min(1.0, float(semantic)))
+    return base_score
 
 
 def allocate_quotas(groups, weights, total):
