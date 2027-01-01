@@ -37,7 +37,7 @@ def test_custom_targets_and_domain_balancing(tmp_path, monkeypatch):
     rows = []
     for lang in ("fr", "en"):
         for domain in ("code", "science"):
-            for i in range(10):
+            for i in range(20):
                 rows.append(record(f"{lang} {domain} {i}", lang, domain))
     source, output, report_path = tmp_path / "in.jsonl", tmp_path / "out.jsonl", tmp_path / "report.json"
     source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
