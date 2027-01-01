@@ -34,7 +34,15 @@ Reject sources with unclear rights, private conversations, credentials, personal
 5. Freeze benchmark test sets; never use their prompts or answers for training, teacher prompts, filtering or hyperparameter selection.
 6. Keep a development set for iteration and a separate final test set.
 
-The current prepare_data.py randomly splits independent documents from all input files, but does not perform near-deduplication or build a complete provenance manifest. It cannot yet consume an externally fixed split manifest. Do not pass pre-split train and validation files to it expecting their partitions to be preserved. For a strict final run, extend the preparation pipeline to accept explicit train/validation inputs and reject cross-split duplicate hashes.
+scripts/prepare_data.py now supports both a legacy seeded document split and externally prepared train/validation files. In explicit mode, exact duplicates are removed within each partition and any cross-partition duplicate is rejected. Matching uses NFKC normalization, whitespace collapsing and case-folding before SHA-256. This is exact normalized deduplication only: near-duplicate detection is not implemented.
+
+Each run writes manifest.json beside train.bin and val.bin. It records input file hashes and sizes, tokenizer hash and vocabulary size, split method/seed, document and token counts, output hashes, storage dtype and deduplication method. Preserve it with the experiment. It is an integrity record, not proof of licensing or a full document-level audit trail.
+
+For strict experiments, prepare source-level splits independently and pass them explicitly:
+
+    python scripts/prepare_data.py --train-input data/curated/train.jsonl --val-input data/curated/validation.jsonl --tokenizer artifacts/tokenizer.json --output-dir data/pretrain
+
+JSONL requires one object per line with a non-empty "text" field. Plain text uses blank-line-separated documents. The old --input mode remains supported for quick pilots.
 
 ## 4. Tokenizer and corpus preparation
 
